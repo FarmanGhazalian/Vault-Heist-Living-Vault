@@ -128,5 +128,15 @@ Starting TestSuite execution...
 [PASS] Loaded AVL tree passes Validator after updateHeights & updateSizes
 [PASS] Loaded AVL root height == 2
 [PASS] Loaded AVL root size == 3
+[PASS] SaveSystem::setWon creates savegame.dat
+[PASS] SaveSystem campaign save/load preserves stars and unlocks
+[PASS] SaveSystem empty tree round-trip
+[PASS] SaveSystem single node round-trip
+[PASS] SaveSystem endless AVL save/load
+[PASS] SaveSystem rejects corrupt savegame.dat safely
+[PASS] SaveSystem rejects empty savegame.dat safely
+[PASS] SaveSystem action-list resume round-trip
+[PASS] Action-list resume matches original steps, alarm, and score
+[PASS] Saved resume list cleared on win
 
-Tests: 119 passed, 0 failed.
+Tests: 129 passed, 0 failed.

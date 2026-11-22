@@ -1,4 +1,6 @@
 #include "backend/TestSuite.h"
+#include "backend/SaveSystem.h"
+#include "backend/Act3Level4.h"
 #include "backend/Validator.h"
 #include "backend/BinaryTree.h"
 #include "backend/BST.h"
@@ -796,6 +798,69 @@ static void testSaveAndLoad()
         CHECK(avl.getRoot()->size == 3, "Loaded AVL root size == 3");
 
         delete r->left; delete r->right; delete r;
+    }
+
+    // 7. SaveSystem campaign progress, endless, corrupt safety, and action-list resume
+    {
+        SaveSystem::resetAll();
+        SaveSystem::setWon(1, 1, 3);
+        SaveSystem::setWon(1, 2, 2);
+        CHECK(SaveSystem::hasSaveFile(), "SaveSystem::setWon creates savegame.dat");
+
+        SaveSystem::toggleUnlockAll(); // mutate memory
+        SaveSystem::toggleUnlockAll(); // clear memory
+        bool loadedOk = SaveSystem::loadFromDisk();
+        CHECK(loadedOk && SaveSystem::getStars(1, 1) == 3 && SaveSystem::getStars(1, 2) == 2 && SaveSystem::isUnlocked(1, 3),
+              "SaveSystem campaign save/load preserves stars and unlocks");
+
+        // Endless tree round-trip (empty, single, BST)
+        TreeNode* emptyLoaded = nullptr;
+        CHECK(SaveSystem::deserializeTree("#", 0, emptyLoaded) && emptyLoaded == nullptr, "SaveSystem empty tree round-trip");
+        TreeNode* singleLoaded = nullptr;
+        CHECK(SaveSystem::deserializeTree("42 # #", 0, singleLoaded) && singleLoaded && singleLoaded->val == 42, "SaveSystem single node round-trip");
+        delete singleLoaded;
+
+        EndlessSaveData es;
+        es.valid = true; es.wave = 3; es.score = 1200; es.alarm = 2; es.alarmCap = 12; es.seed = 777; es.mode = 1;
+        es.treePreorder = "20 10 # # 30 # #";
+        CHECK(SaveSystem::saveEndless(es) && SaveSystem::loadFromDisk() && SaveSystem::hasEndlessSave(), "SaveSystem endless AVL save/load");
+
+        // Corrupt & empty file safety
+        {
+            std::ofstream bad("savegame.dat", std::ios::trunc);
+            bad << "CORRUPT_GARBAGE_DATA\n1 2 3\n";
+        }
+        CHECK(!SaveSystem::loadFromDisk(), "SaveSystem rejects corrupt savegame.dat safely");
+        {
+            std::ofstream emptyF("savegame.dat", std::ios::trunc);
+        }
+        CHECK(!SaveSystem::loadFromDisk(), "SaveSystem rejects empty savegame.dat safely");
+
+        // Action list resume & clear on win
+        SaveSystem::resetAll();
+        std::vector<PlayerAction> acts;
+        PlayerAction a1; a1.type = CHOOSE_CASE; a1.value = 4; // NONE
+        PlayerAction a2; a2.type = CHOOSE_CASE; a2.value = 0; // LL
+        acts.push_back(a1); acts.push_back(a2);
+        SaveSystem::saveResume(3, 4, acts);
+
+        std::vector<PlayerAction> loadedActs;
+        CHECK(SaveSystem::loadFromDisk() && SaveSystem::loadResume(3, 4, loadedActs) && loadedActs.size() == 2,
+              "SaveSystem action-list resume round-trip");
+
+        Act3Level4 orig, resumed;
+        orig.initLevel("levels/Act3Level4.json");
+        resumed.initLevel("levels/Act3Level4.json");
+        for (const auto& act : acts) orig.processAction(act);
+        for (const auto& act : loadedActs) resumed.processAction(act);
+        CHECK(orig.state.steps == resumed.state.steps && orig.state.alarm == resumed.state.alarm &&
+              ScoreSystem::score(orig.state) == ScoreSystem::score(resumed.state),
+              "Action-list resume matches original steps, alarm, and score");
+
+        SaveSystem::setWon(3, 4, 3);
+        CHECK(!SaveSystem::hasResume(3, 4), "Saved resume list cleared on win");
+
+        SaveSystem::resetAll(); // Clean up savegame.dat
     }
 }
 
