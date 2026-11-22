@@ -23,6 +23,7 @@ protected:
     ILevelLogic* getLevelLogic() override;
     void resetLevel() override;
     void syncWithState() override;
+    float getCanvasBottomReserve() const override { return 68.0f; }
 
 private:
     void drawBFBadges(sf::RenderTarget& target, TreeNode* node);
@@ -39,4 +40,7 @@ private:
     float  m_wrongTimer;
     float  m_correctTimer;
     float  m_animTimer;
+    float  m_rotAnimTimer = 0.0f;
+    int    m_lastActualCase = 4;
+    int    m_lastInsertedKey = -1;
 };

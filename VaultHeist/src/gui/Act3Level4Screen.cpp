@@ -66,6 +66,22 @@ void Act3Level4Screen::syncWithState()
         m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
         autoFitTree();
     }
+
+    int round = m_logic.getCurrentRound();
+    int total = m_logic.getTotalRounds();
+    int nextKey = m_logic.getCurrentInsertKey();
+    if (nextKey >= 0)
+    {
+        setMissionChips({"Insert key: " + std::to_string(nextKey)});
+    }
+    else
+    {
+        setMissionChips({});
+    }
+    if (total > 0)
+    {
+        setProgress(round, total, "Operation " + std::to_string(std::min(round + 1, total)) + " of " + std::to_string(total));
+    }
 }
 
 int Act3Level4Screen::computeBF(TreeNode* node) const
@@ -105,36 +121,55 @@ void Act3Level4Screen::handleEvent(const sf::Event& event)
     m_btnNone.handleEvent(event);
 
     auto handlePrediction = [&](int choice) {
+        static const char* caseNames[5] = {"LL", "RR", "LR", "RL", "NONE"};
         PlayerAction action;
         action.type = CHOOSE_CASE;
         action.value = choice;
 
         ActionResult res = m_logic.processAction(action);
+        m_lastActualCase = m_logic.getLastActualCase();
+        m_lastInsertedKey = m_logic.getLastInsertedKey();
+        m_rotAnimTimer = 0.65f;
         syncWithState();
+
+        std::string predStr = (choice >= 0 && choice <= 4) ? caseNames[choice] : "NONE";
+        std::string actStr  = (m_lastActualCase >= 0 && m_lastActualCase <= 4) ? caseNames[m_lastActualCase] : "NONE";
+        std::string logLine = "Insert " + std::to_string(m_lastInsertedKey) + ": predicted " + predStr + ", actual " + actStr + (res.correct ? ", correct" : ", incorrect");
+        addToLog(logLine, res.correct ? LOG_CORRECT : LOG_WRONG);
 
         if (res.correct)
         {
             m_engine.audio.playCorrect();
             m_correctTimer = 1.0f;
-            m_engine.showToast(res.message.empty() ? "ACCURATE PREDICTION!" : res.message, TOAST_CORRECT);
-
-            if (m_logic.isWon())
-            {
-                const LevelState& state = m_logic.getState();
-                int stars = ScoreSystem::stars(state);
-                int scr = ScoreSystem::score(state);
-                SaveSystem::setWon(3, 4, stars);
-                showResultModal(true, stars, state.steps, state.optimalSteps, state.penaltyPoints, scr,
-                    [this]() { m_engine.changeScreen(std::make_unique<Act3Level5Screen>(m_engine)); },
-                    [this]() { resetLevel(); m_resultModal.active = false; },
-                    [this]() { m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine)); });
-            }
+            m_engine.showToast(res.message.empty() ? "Accurate prediction!" : res.message, TOAST_CORRECT);
         }
         else
         {
             m_engine.audio.playWrong();
             m_wrongTimer = 0.5f;
-            m_engine.showToast(res.message.empty() ? "PREDICTION FAILED!" : res.message, TOAST_ERROR);
+            m_engine.showToast(res.message.empty() ? "Incorrect prediction." : res.message, TOAST_ERROR);
+        }
+
+        if (m_logic.isWon())
+        {
+            m_engine.audio.playWin();
+            const LevelState& state = m_logic.getState();
+            int stars = ScoreSystem::stars(state);
+            int scr = ScoreSystem::score(state);
+            SaveSystem::setWon(3, 4, stars);
+            showResultModal(true, stars, state.steps, state.optimalSteps, state.penaltyPoints, scr,
+                [this]() { m_engine.changeScreen(std::make_unique<Act3Level5Screen>(m_engine)); },
+                [this]() { resetLevel(); m_resultModal.active = false; },
+                [this]() { m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine)); });
+        }
+        else if (m_logic.isFinished() && !m_logic.isWon())
+        {
+            m_engine.audio.playLose();
+            const LevelState& state = m_logic.getState();
+            showResultModal(false, 0, state.steps, state.optimalSteps, state.penaltyPoints, 0,
+                nullptr,
+                [this]() { resetLevel(); m_resultModal.active = false; },
+                [this]() { m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine)); });
         }
     };
 
@@ -151,6 +186,7 @@ void Act3Level4Screen::update(float dt)
     m_animTimer += dt;
     if (m_correctTimer > 0.0f) m_correctTimer -= dt;
     if (m_wrongTimer > 0.0f)   m_wrongTimer -= dt;
+    if (m_rotAnimTimer > 0.0f) m_rotAnimTimer -= dt;
 }
 
 void Act3Level4Screen::drawBFBadges(sf::RenderTarget& target, TreeNode* node)
@@ -174,21 +210,74 @@ void Act3Level4Screen::drawBFBadges(sf::RenderTarget& target, TreeNode* node)
     target.draw(badge);
 }
 
+static TreeNode* findAvlNode(TreeNode* root, int val)
+{
+    if (!root) return nullptr;
+    if (root->val == val) return root;
+    return (val < root->val) ? findAvlNode(root->left, val) : findAvlNode(root->right, val);
+}
+
 void Act3Level4Screen::onCustomDraw(sf::RenderTarget& target)
 {
     if (m_rootNode)
         drawBFBadges(target, m_rootNode);
 
+    // Animate newly inserted node glow and curved rotation arc
+    if (m_rotAnimTimer > 0.0f && m_lastInsertedKey >= 0)
+    {
+        float t = m_rotAnimTimer / 0.65f;
+        uint8_t alpha = static_cast<uint8_t>(std::clamp(t * 255.0f, 0.0f, 255.0f));
+        TreeNode* insNode = findAvlNode(m_rootNode, m_lastInsertedKey);
+        if (insNode)
+        {
+            float growR = Theme::NodeRadius + (1.0f - t) * 14.0f;
+            sf::CircleShape glow(growR);
+            glow.setOrigin(sf::Vector2f(growR, growR));
+            glow.setPosition(insNode->position);
+            glow.setFillColor(sf::Color::Transparent);
+            glow.setOutlineThickness(2.5f);
+            glow.setOutlineColor(sf::Color(0, 255, 136, alpha));
+            target.draw(glow);
+        }
+
+        if (m_lastActualCase != 4 && m_rootNode)
+        {
+            // Draw curved arc around root/pivot indicating rotation
+            sf::Vector2f c = insNode ? (insNode->position + m_rootNode->position) * 0.5f : m_rootNode->position;
+            sf::VertexArray arc(sf::PrimitiveType::LineStrip, 17);
+            float arcR = 46.0f;
+            for (int i = 0; i <= 16; ++i)
+            {
+                float a = -2.4f + (static_cast<float>(i) / 16.0f) * 2.8f;
+                arc[i].position = c + sf::Vector2f(std::cos(a) * arcR, std::sin(a) * arcR);
+                arc[i].color = sf::Color(0, 240, 255, alpha);
+            }
+            target.draw(arc);
+        }
+    }
+
+    // Draw 5 equal prediction buttons in reserved bottom area of canvas (window space)
+    sf::View prev = target.getView();
+    target.setView(target.getDefaultView());
+
+    float btnW = std::min(104.0f, (m_canvasBounds.size.x - 84.0f) / 5.0f);
+    float btnH = 34.0f;
+    float gap = 10.0f;
+    float totalW = btnW * 5.0f + gap * 4.0f;
+    float startX = std::round(m_canvasBounds.position.x + (m_canvasBounds.size.x - totalW) * 0.5f);
+    float btnY = std::round(m_canvasBounds.position.y + m_canvasBounds.size.y - btnH - 12.0f);
+
+    m_btnNone.bounds = sf::FloatRect(sf::Vector2f(startX, btnY), sf::Vector2f(btnW, btnH));
+    m_btnLL.bounds   = sf::FloatRect(sf::Vector2f(startX + (btnW + gap) * 1.0f, btnY), sf::Vector2f(btnW, btnH));
+    m_btnRR.bounds   = sf::FloatRect(sf::Vector2f(startX + (btnW + gap) * 2.0f, btnY), sf::Vector2f(btnW, btnH));
+    m_btnLR.bounds   = sf::FloatRect(sf::Vector2f(startX + (btnW + gap) * 3.0f, btnY), sf::Vector2f(btnW, btnH));
+    m_btnRL.bounds   = sf::FloatRect(sf::Vector2f(startX + (btnW + gap) * 4.0f, btnY), sf::Vector2f(btnW, btnH));
+
+    m_btnNone.draw(target, m_engine.theme);
     m_btnLL.draw(target, m_engine.theme);
     m_btnRR.draw(target, m_engine.theme);
     m_btnLR.draw(target, m_engine.theme);
     m_btnRL.draw(target, m_engine.theme);
-    m_btnNone.draw(target, m_engine.theme);
-
-    sf::Text label(m_engine.theme.fontMono, "PREDICT REQUIRED ROTATION:", 11);
-    label.setFillColor(Theme::AccentYellow);
-    label.setPosition(sf::Vector2f(m_btnLL.bounds.position.x, m_btnLL.bounds.position.y - 18.0f));
-    target.draw(label);
 
     if (m_wrongTimer > 0.0f)
     {
@@ -199,6 +288,7 @@ void Act3Level4Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(flash);
     }
 
+    target.setView(prev);
 }
 
 void Act3Level4Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

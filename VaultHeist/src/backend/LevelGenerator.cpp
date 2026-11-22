@@ -192,7 +192,7 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         j["target"] = keys[tDist(rng)];
     }
     // Level 2.2: initialKeys + insertKeys
-    else if (j.contains("initialKeys") && j.contains("insertKeys"))
+    else if ((j.contains("initialKeys") && j.contains("insertKeys")) || gen.contains("insertCount"))
     {
         int initialCount = gen.value("initialCount", 5);
         int insertCount = gen.value("insertCount", 3);
@@ -204,7 +204,7 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         j["insertKeys"] = insK;
     }
     // Level 2.3: initialKeys + deleteKeys
-    else if (j.contains("initialKeys") && j.contains("deleteKeys"))
+    else if ((j.contains("initialKeys") && j.contains("deleteKeys")) || gen.contains("deleteCount"))
     {
         int initialCount = gen.value("initialCount", 7);
         int deleteCount = gen.value("deleteCount", 3);

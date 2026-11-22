@@ -62,8 +62,11 @@ private:
 
 	int currentRound;
 	int storedAnswer; // 0=LL, 1=RR, 2=LR, 3=RL, 4=none
+	int lastActualCase;
+	int lastInsertedKey;
 
-	void setupRound();
+	void computeExpectedAnswer();
+	void performRealAvlInsertAndBalance(int key);
 
 public:
 	Act3Level4();
@@ -81,4 +84,6 @@ public:
 	int       getCurrentRound();
 	int       getTotalRounds();
 	int       getCurrentInsertKey();
+	int       getLastActualCase() const { return lastActualCase; }
+	int       getLastInsertedKey() const { return lastInsertedKey; }
 };

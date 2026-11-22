@@ -68,35 +68,69 @@ Act3Level4::Act3Level4() : ILevelLogic(0)
 {
 	currentRound = 0;
 	storedAnswer = 4;
+	lastActualCase = 4;
+	lastInsertedKey = -1;
 }
 
-void Act3Level4::setupRound()
+static TreeNode* cloneSubtree(TreeNode* n)
 {
-	avl.destroyTree();
+	if (!n) return NULL;
+	TreeNode* c = new TreeNode(n->val);
+	c->height = n->height;
+	c->size = n->size;
+	c->left = cloneSubtree(n->left);
+	c->right = cloneSubtree(n->right);
+	return c;
+}
 
-	// Insert base keys
-	for (int i = 0; i < loader.data.totalBaseKeys; i++)
+void Act3Level4::computeExpectedAnswer()
+{
+	storedAnswer = 4; // NONE
+	if (currentRound >= loader.data.totalInsertKeys) return;
+
+	AVL probe;
+	probe.getRoot() = cloneSubtree(avl.getRoot());
+	probe.insert(loader.data.insertKeys[currentRound]);
+	probe.updateHeights();
+
+	TreeNode* unbalanced = probe.findUnbalancedNode();
+	if (unbalanced != NULL)
 	{
-		avl.insert(loader.data.baseKeys[i]);
+		storedAnswer = probe.getProblem(unbalanced);
 	}
+}
 
-	// Insert current candidate key
-	if (currentRound < loader.data.totalInsertKeys)
-	{
-		avl.insert(loader.data.insertKeys[currentRound]);
-	}
-
+void Act3Level4::performRealAvlInsertAndBalance(int key)
+{
+	avl.insert(key);
 	avl.updateHeights();
 
 	TreeNode* unbalanced = avl.findUnbalancedNode();
 	if (unbalanced != NULL)
 	{
-		storedAnswer = avl.getProblem(unbalanced);
+		int prob = avl.getProblem(unbalanced);
+		if (prob == 0) // LL
+		{
+			avl.applyRotation(unbalanced->val, 1);
+		}
+		else if (prob == 1) // RR
+		{
+			avl.applyRotation(unbalanced->val, 0);
+		}
+		else if (prob == 2) // LR
+		{
+			if (unbalanced->left) avl.applyRotation(unbalanced->left->val, 0);
+			avl.applyRotation(unbalanced->val, 1);
+		}
+		else if (prob == 3) // RL
+		{
+			if (unbalanced->right) avl.applyRotation(unbalanced->right->val, 1);
+			avl.applyRotation(unbalanced->val, 0);
+		}
 	}
-	else
-	{
-		storedAnswer = 4; // no rotation needed
-	}
+
+	avl.updateHeights();
+	avl.updateSizes();
 }
 
 bool Act3Level4::initLevel(const string& jsonPath)
@@ -106,8 +140,18 @@ bool Act3Level4::initLevel(const string& jsonPath)
 		return false;
 	}
 
+	avl.destroyTree();
+	for (int i = 0; i < loader.data.totalBaseKeys; i++)
+	{
+		avl.insert(loader.data.baseKeys[i]);
+	}
+	avl.updateHeights();
+	avl.updateSizes();
+
 	currentRound = 0;
-	setupRound();
+	lastActualCase = 4;
+	lastInsertedKey = -1;
+	computeExpectedAnswer();
 
 	int dynSteps = (loader.data.totalInsertKeys > 0) ? loader.data.totalInsertKeys : loader.data.optimalSteps;
 	state = LevelState(dynSteps);
@@ -178,26 +222,18 @@ ActionResult Act3Level4::processAction(const PlayerAction& action)
 	if (action.type == CHOOSE_CASE)
 	{
 		result.accepted = true;
+		int keyToInsert = loader.data.insertKeys[currentRound];
+		int actualCase = storedAnswer;
+		lastActualCase = actualCase;
+		lastInsertedKey = keyToInsert;
 
-		if (action.value == storedAnswer)
+		bool isRight = (action.value == actualCase);
+		if (isRight)
 		{
 			result.correct       = true;
-			result.alarmDelta = 2;
+			result.alarmDelta    = 1;
 			result.penaltyPoints = 0;
 			onValidStep();
-			currentRound++;
-
-			if (currentRound >= loader.data.totalInsertKeys)
-			{
-				state.finished = true;
-				state.won      = true;
-				result.message = "All predictions correct! Level Cleared.";
-			}
-			else
-			{
-				setupRound();
-				result.message = "Prediction correct! Next candidate ready.";
-			}
 		}
 		else
 		{
@@ -205,17 +241,28 @@ ActionResult Act3Level4::processAction(const PlayerAction& action)
 			result.alarmDelta    = 2;
 			result.penaltyPoints = 50;
 			onMistake(2, 50);
+		}
 
-			if (state.isFull())
-			{
-				state.finished = true;
-				state.won      = false;
-				result.message = "ALARM CAP REACHED! Vault Lockdown Initiated.";
-			}
-			else
-			{
-				result.message = "Incorrect rotation prediction! Check subtree balance.";
-			}
+		// Perform real AVL insert and rebalancing regardless so the tree evolves across rounds
+		performRealAvlInsertAndBalance(keyToInsert);
+		currentRound++;
+
+		if (state.isFull())
+		{
+			state.finished = true;
+			state.won      = false;
+			result.message = "ALARM CAP REACHED! Vault Lockdown Initiated.";
+		}
+		else if (currentRound >= loader.data.totalInsertKeys)
+		{
+			state.finished = true;
+			state.won      = true;
+			result.message = isRight ? "All predictions complete! Level Cleared." : "Final round complete. Level Cleared.";
+		}
+		else
+		{
+			computeExpectedAnswer();
+			result.message = isRight ? "Prediction correct! Tree updated for next key." : "Incorrect prediction, but vault repaired itself.";
 		}
 		return result;
 	}
