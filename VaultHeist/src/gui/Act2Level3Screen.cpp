@@ -8,9 +8,9 @@
 Act2Level3Screen::Act2Level3Screen(GameEngine& engine)
     : LevelScreenBase(engine, "ACT 2: THE SORTED WING", "LEVEL 2.3: STEAL AND COLLAPSE")
     , m_currentTarget(0)
-    , m_btnLeaf("1. LEAF (0 CH)", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(120.0f, 36.0f)), BTN_PRIMARY)
-    , m_btnOneChild("2. ONE CHILD", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(120.0f, 36.0f)), BTN_PRIMARY)
-    , m_btnTwoChildren("3. TWO CH (SUCC)", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(120.0f, 36.0f)), BTN_PRIMARY)
+    , m_btnLeaf("Leaf", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(140.0f, 36.0f)), BTN_PRIMARY)
+    , m_btnOneChild("One child", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(140.0f, 36.0f)), BTN_PRIMARY)
+    , m_btnTwoChildren("Two children", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(140.0f, 36.0f)), BTN_PRIMARY)
     , m_animTimer(0.0f)
     , m_animCase(-1)
     , m_fadingNodeVal(-1)
@@ -61,6 +61,14 @@ void Act2Level3Screen::syncWithState()
     setPenalty(state.penaltyPoints);
     setAlarm(state.alarm, state.alarmCap);
     m_currentTarget = m_logic.getCurrentTarget();
+
+    int done = m_logic.getCompletedDeletions();
+    int tot = m_logic.getTotalDeletions();
+    setMissionChips({"Delete room " + std::to_string(m_currentTarget)});
+    if (tot > 0)
+    {
+        setProgress(done, tot, "Deleted " + std::to_string(done) + " of " + std::to_string(tot));
+    }
 }
 
 static TreeNode* findBstNode(TreeNode* root, int val)
@@ -314,7 +322,26 @@ void Act2Level3Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(shakeRing);
     }
 
-    // Tooltip according to Rule 7
+    // 4. Draw 3 equal case buttons in reserved bottom area of canvas (window space, never covering tree)
+    sf::View prev = target.getView();
+    target.setView(target.getDefaultView());
+
+    float btnW = std::min(150.0f, (m_canvasBounds.size.x - 64.0f) / 3.0f);
+    float btnH = 36.0f;
+    float gap = 14.0f;
+    float totalW = btnW * 3.0f + gap * 2.0f;
+    float startX = std::round(m_canvasBounds.position.x + (m_canvasBounds.size.x - totalW) * 0.5f);
+    float btnY = std::round(m_canvasBounds.position.y + m_canvasBounds.size.y - btnH - 14.0f);
+
+    m_btnLeaf.bounds        = sf::FloatRect(sf::Vector2f(startX, btnY), sf::Vector2f(btnW, btnH));
+    m_btnOneChild.bounds    = sf::FloatRect(sf::Vector2f(startX + btnW + gap, btnY), sf::Vector2f(btnW, btnH));
+    m_btnTwoChildren.bounds = sf::FloatRect(sf::Vector2f(startX + (btnW + gap) * 2.0f, btnY), sf::Vector2f(btnW, btnH));
+
+    m_btnLeaf.draw(target, theme);
+    m_btnOneChild.draw(target, theme);
+    m_btnTwoChildren.draw(target, theme);
+
+    target.setView(prev);
 }
 
 void Act2Level3Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)
@@ -324,40 +351,13 @@ void Act2Level3Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
     float py = panelBounds.position.y;
     float pw = panelBounds.size.x;
 
-    sf::Text hdr(theme.fontMono, "DELETION TELEMETRY", 11);
+    sf::Text hdr(theme.fontMono, "DELETION CASES", 10);
     hdr.setFillColor(Theme::BorderCyan);
     hdr.setStyle(sf::Text::Bold);
     hdr.setPosition(sf::Vector2f(px + 4.0f, py + 4.0f));
     target.draw(hdr);
 
-    std::string sTarget = "TARGET KEY: Room " + std::to_string(m_currentTarget);
-    sf::Text tTarget(theme.fontMono, sTarget, 14);
-    tTarget.setFillColor(Theme::AccentYellow);
-    tTarget.setStyle(sf::Text::Bold);
-    tTarget.setPosition(sf::Vector2f(px + 4.0f, py + 24.0f));
-    target.draw(tTarget);
-
-    int done = m_logic.getCompletedDeletions();
-    int tot = m_logic.getTotalDeletions();
-    std::string sProg = "PROGRESS: " + std::to_string(done) + " / " + std::to_string(tot) + " Deleted";
-    sf::Text tProg(theme.fontMono, sProg, 12);
-    tProg.setFillColor(Theme::SuccessEmerald);
-    tProg.setPosition(sf::Vector2f(px + 4.0f, py + 46.0f));
-    target.draw(tProg);
-
-    sf::Text pHeader(theme.fontMono, "CHOOSE CASE:", 12);
-    pHeader.setFillColor(Theme::TextPrimary);
-    pHeader.setPosition(sf::Vector2f(px + 4.0f, py + 72.0f));
-    target.draw(pHeader);
-
-    // Layout 3 choice buttons inside side panel
-    float btnW = pw - 8.0f;
-    float btnH = 34.0f;
-    m_btnLeaf.bounds = sf::FloatRect(sf::Vector2f(px + 4.0f, py + 94.0f), sf::Vector2f(btnW, btnH));
-    m_btnOneChild.bounds = sf::FloatRect(sf::Vector2f(px + 4.0f, py + 134.0f), sf::Vector2f(btnW, btnH));
-    m_btnTwoChildren.bounds = sf::FloatRect(sf::Vector2f(px + 4.0f, py + 174.0f), sf::Vector2f(btnW, btnH));
-
-    m_btnLeaf.draw(target, theme);
-    m_btnOneChild.draw(target, theme);
-    m_btnTwoChildren.draw(target, theme);
+    UIText::drawWrapped(target, theme.fontUI,
+        "Choose the BST deletion case for the highlighted target room using the buttons below the tree.",
+        11, Theme::TextMuted, sf::Vector2f(px + 4.0f, py + 24.0f), pw - 8.0f);
 }

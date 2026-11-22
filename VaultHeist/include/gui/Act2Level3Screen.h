@@ -20,6 +20,7 @@ protected:
     ILevelLogic* getLevelLogic() override;
     void resetLevel() override;
     void syncWithState() override;
+    float getCanvasBottomReserve() const override { return 64.0f; }
 
 private:
     Act2Level3 m_logic;
