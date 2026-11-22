@@ -244,25 +244,101 @@ NodeTooltipData LevelScreenBase::getNodeTooltipData(TreeNode* node) const
     return data;
 }
 
+std::pair<int, int> LevelScreenBase::getActAndLevel() const
+{
+    int act = 0, lvl = 0;
+    size_t aPos = m_actTitle.find("ACT ");
+    if (aPos != std::string::npos)
+    {
+        act = std::atoi(m_actTitle.c_str() + aPos + 4);
+    }
+    size_t lPos = m_levelTitle.find("LEVEL ");
+    if (lPos != std::string::npos)
+    {
+        const char* p = m_levelTitle.c_str() + lPos + 6;
+        while (*p && *p != '.') p++;
+        if (*p == '.') lvl = std::atoi(p + 1);
+    }
+    return { act, lvl };
+}
+
+void LevelScreenBase::resumeFromSaved()
+{
+    auto [act, lvl] = getActAndLevel();
+    std::vector<PlayerAction> actions;
+    if (!SaveSystem::loadResume(act, lvl, actions) || actions.empty())
+    {
+        return;
+    }
+
+    try
+    {
+        resetLevel();
+        m_sharedActionHistory.clear();
+        m_hintUsed = false;
+        m_isReplaying = false;
+
+        ILevelLogic* logic = getLevelLogic();
+        if (logic)
+        {
+            logic->state.alarm = 0;
+            logic->state.steps = 0;
+            logic->state.penaltyPoints = 0;
+            logic->state.penaltyCount = 0;
+            logic->state.hintUsed = false;
+            logic->state.finished = false;
+            logic->state.won = false;
+        }
+
+        for (const auto& actObj : actions)
+        {
+            recordSharedAction(actObj);
+            if (actObj.type == CLICK_HINT)
+            {
+                if (!m_hintUsed)
+                {
+                    m_hintUsed = true;
+                    if (logic) logic->state.hintUsed = true;
+                }
+                else if (logic)
+                {
+                    logic->state.alarm += 2;
+                    logic->state.checkGameOver();
+                }
+            }
+            else
+            {
+                reapplyActionSilently(actObj);
+            }
+        }
+        syncWithState();
+        if (m_rootNode)
+        {
+            m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+            autoFitTree();
+        }
+    }
+    catch (...)
+    {
+        SaveSystem::clearResume(act, lvl);
+        resetLevel();
+        m_sharedActionHistory.clear();
+        m_engine.showToast("Saved progress could not be restored", TOAST_ERROR);
+    }
+}
+
 void LevelScreenBase::showResultModal(bool victory, int starCount, int stepCount, int optSteps, int penaltyPoints, int totalScore,
                                       std::function<void()> nextCallback, std::function<void()> retryCallback, std::function<void()> backCallback)
 {
     std::string rankMsg = "";
+    auto [act, lvl] = getActAndLevel();
+    if (act >= 1 && act <= 4 && lvl >= 1 && lvl <= 5)
+    {
+        SaveSystem::clearResume(act, lvl);
+    }
+
     if (victory)
     {
-        int act = 0, lvl = 0;
-        size_t aPos = m_actTitle.find("ACT ");
-        if (aPos != std::string::npos)
-        {
-            act = std::atoi(m_actTitle.c_str() + aPos + 4);
-        }
-        size_t lPos = m_levelTitle.find("LEVEL ");
-        if (lPos != std::string::npos)
-        {
-            const char* p = m_levelTitle.c_str() + lPos + 6;
-            while (*p && *p != '.') p++;
-            if (*p == '.') lvl = std::atoi(p + 1);
-        }
         if (act >= 1 && act <= 4 && lvl >= 1 && lvl <= 5)
         {
             SaveSystem::setWon(act, lvl, starCount);
@@ -296,16 +372,19 @@ void LevelScreenBase::showResultModal(bool victory, int starCount, int stepCount
 
 void LevelScreenBase::onBackClicked()
 {
-    if (m_resultModal.active && m_resultModal.won)
+    auto [act, lvl] = getActAndLevel();
+    int targetAct = (act >= 1 && act <= 4) ? act : 1;
+
+    if (!m_resultModal.active && !m_sharedActionHistory.empty())
     {
-        m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine));
-        return;
+        if (act >= 1 && act <= 4 && lvl >= 1 && lvl <= 5)
+        {
+            SaveSystem::saveResume(act, lvl, m_sharedActionHistory);
+            m_engine.showToast("Progress saved", TOAST_INFO);
+        }
     }
 
-    m_engine.showConfirmModal("LEAVE MISSION", "Are you sure you want to return to Campaign? Current infiltration progress will be lost.",
-        [this]() {
-            m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine));
-        });
+    m_engine.changeScreen(std::make_unique<CampaignScreen>(m_engine, targetAct));
 }
 
 void LevelScreenBase::recordSharedAction(const PlayerAction& action)
@@ -376,6 +455,10 @@ void LevelScreenBase::onHintClicked()
         m_engine.audio.playWrong();
     }
 
+    PlayerAction hintAct;
+    hintAct.type = CLICK_HINT;
+    recordSharedAction(hintAct);
+
     syncWithState();
 
     if (m_currentAlarm >= m_alarmCap)
@@ -390,6 +473,11 @@ void LevelScreenBase::onHintClicked()
 
 void LevelScreenBase::onResetClicked()
 {
+    auto [act, lvl] = getActAndLevel();
+    if (act >= 1 && act <= 4 && lvl >= 1 && lvl <= 5)
+    {
+        SaveSystem::clearResume(act, lvl);
+    }
     resetLevel();
     m_sharedActionHistory.clear();
     m_hintUsed = false;
@@ -453,7 +541,23 @@ void LevelScreenBase::onUndoClicked()
     for (const auto& act : historyCopy)
     {
         recordSharedAction(act);
-        reapplyActionSilently(act);
+        if (act.type == CLICK_HINT)
+        {
+            if (!m_hintUsed)
+            {
+                m_hintUsed = true;
+                if (logic) logic->state.hintUsed = true;
+            }
+            else if (logic)
+            {
+                logic->state.alarm += 2;
+                logic->state.checkGameOver();
+            }
+        }
+        else
+        {
+            reapplyActionSilently(act);
+        }
     }
 
     syncWithState();
@@ -486,6 +590,7 @@ void LevelScreenBase::onReplayClicked()
         logic->state.finished = false;
         logic->state.won = false;
     }
+
     syncWithState();
 
     m_isReplaying = true;

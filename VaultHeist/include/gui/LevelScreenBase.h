@@ -54,6 +54,12 @@ public:
     // Shared auto-fit of tree into canvas rectangle (never zooms above 1.0 for small trees)
     void autoFitTree();
 
+    // Resume level silently from SaveSystem action list (called by CampaignScreen on Continue)
+    void resumeFromSaved();
+
+    // Helper returning (act, level) parsed from titles
+    std::pair<int, int> getActAndLevel() const;
+
     // Shows end-of-level Victory/Defeat dialog with Stars and buttons
     void showResultModal(bool victory, int starCount, int stepCount, int optSteps, int penaltyPoints, int totalScore,
                          std::function<void()> nextCallback, std::function<void()> retryCallback, std::function<void()> backCallback);

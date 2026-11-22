@@ -125,6 +125,45 @@ void CampaignScreen::onResize(unsigned int width, unsigned int height)
 	updateLayout(static_cast<float>(width), static_cast<float>(height));
 }
 
+void CampaignScreen::launchLevel(int act, int lvl, bool resumeSaved)
+{
+	std::unique_ptr<LevelScreenBase> scr;
+	if (act == 1)
+	{
+		if (lvl == 1) scr = std::make_unique<Act1Level1Screen>(engine);
+		else if (lvl == 2) scr = std::make_unique<Act1Level2Screen>(engine);
+		else if (lvl == 3) scr = std::make_unique<Act1Level3Screen>(engine);
+		else if (lvl == 4) scr = std::make_unique<Act1Level4Screen>(engine);
+		else if (lvl == 5) scr = std::make_unique<Act1Level5Screen>(engine);
+	}
+	else if (act == 2)
+	{
+		if (lvl == 1) scr = std::make_unique<Act2Level1Screen>(engine);
+		else if (lvl == 2) scr = std::make_unique<Act2Level2Screen>(engine);
+		else if (lvl == 3) scr = std::make_unique<Act2Level3Screen>(engine);
+		else if (lvl == 4) scr = std::make_unique<Act2Level4Screen>(engine);
+		else if (lvl == 5) scr = std::make_unique<Act2Level5Screen>(engine);
+	}
+	else if (act == 3)
+	{
+		if (lvl == 1) scr = std::make_unique<Act3Level1Screen>(engine);
+		else if (lvl == 2) scr = std::make_unique<Act3Level2Screen>(engine);
+		else if (lvl == 3) scr = std::make_unique<Act3Level3Screen>(engine);
+		else if (lvl == 4) scr = std::make_unique<Act3Level4Screen>(engine);
+		else if (lvl == 5) scr = std::make_unique<Act3Level5Screen>(engine);
+	}
+	else if (act == 4 && lvl >= 1 && lvl <= 5)
+	{
+		scr = std::make_unique<Act4LevelScreen>(engine, lvl);
+	}
+
+	if (scr)
+	{
+		if (resumeSaved) scr->resumeFromSaved();
+		engine.changeScreen(std::move(scr));
+	}
+}
+
 void CampaignScreen::handleEvent(const sf::Event& event)
 {
 	if (const auto* r = event.getIf<sf::Event::Resized>())
@@ -280,44 +319,23 @@ void CampaignScreen::handleEvent(const sf::Event& event)
 					return;
 				}
 
-				if (selectedAct == 1)
+				if (SaveSystem::hasResume(selectedAct, lvlIdx))
 				{
-					if (i == 0) { engine.changeScreen(std::make_unique<Act1Level1Screen>(engine)); return; }
-					if (i == 1) { engine.changeScreen(std::make_unique<Act1Level2Screen>(engine)); return; }
-					if (i == 2) { engine.changeScreen(std::make_unique<Act1Level3Screen>(engine)); return; }
-					if (i == 3) { engine.changeScreen(std::make_unique<Act1Level4Screen>(engine)); return; }
-					if (i == 4) { engine.changeScreen(std::make_unique<Act1Level5Screen>(engine)); return; }
-				}
-				else if (selectedAct == 2)
-				{
-					if (i == 0) { engine.changeScreen(std::make_unique<Act2Level1Screen>(engine)); return; }
-					if (i == 1) { engine.changeScreen(std::make_unique<Act2Level2Screen>(engine)); return; }
-					if (i == 2) { engine.changeScreen(std::make_unique<Act2Level3Screen>(engine)); return; }
-					if (i == 3) { engine.changeScreen(std::make_unique<Act2Level4Screen>(engine)); return; }
-					if (i == 4) { engine.changeScreen(std::make_unique<Act2Level5Screen>(engine)); return; }
-				}
-				else if (selectedAct == 3)
-				{
-					if (i == 0) { engine.changeScreen(std::make_unique<Act3Level1Screen>(engine)); return; }
-					if (i == 1) { engine.changeScreen(std::make_unique<Act3Level2Screen>(engine)); return; }
-					if (i == 2) { engine.changeScreen(std::make_unique<Act3Level3Screen>(engine)); return; }
-					if (i == 3) { engine.changeScreen(std::make_unique<Act3Level4Screen>(engine)); return; }
-					if (i == 4) { engine.changeScreen(std::make_unique<Act3Level5Screen>(engine)); return; }
-				}
-				else if (selectedAct == 4)
-				{
-					if (i >= 0 && i < 5)
-					{
-						engine.changeScreen(std::make_unique<Act4LevelScreen>(engine, static_cast<int>(i) + 1));
-						return;
-					}
-				}
-				else
-				{
-					std::string actTitle = acts[selectedAct - 1].name;
-					engine.showToast("Act " + std::to_string(selectedAct) + " (" + actTitle + ") unlocks in future acts!", TOAST_INFO);
+					int capAct = selectedAct;
+					engine.showConfirmModal("RESUME LEVEL",
+						"In-progress session found for Level " + std::to_string(capAct) + "." + std::to_string(lvlIdx) + ".",
+						[this, capAct, lvlIdx]() { launchLevel(capAct, lvlIdx, true); },
+						[this, capAct, lvlIdx]() {
+							SaveSystem::clearResume(capAct, lvlIdx);
+							launchLevel(capAct, lvlIdx, false);
+						});
+					engine.modal.btnConfirm.label = "CONTINUE";
+					engine.modal.btnCancel.label = "RESTART";
 					return;
 				}
+
+				launchLevel(selectedAct, lvlIdx, false);
+				return;
 			}
 		}
 	}
@@ -419,10 +437,12 @@ void CampaignScreen::draw(sf::RenderTarget& target)
 			starsTxt.setPosition(sf::Vector2f(levelButtons[i].bounds.position.x + 12.0f, levelButtons[i].bounds.position.y + levelButtons[i].bounds.size.y - 58.0f));
 			target.draw(starsTxt);
 
-			// Lock status
-			bool unlocked = SaveSystem::isUnlocked(selectedAct, static_cast<int>(i) + 1);
-			sf::Text statusTxt(engine.theme.fontMono, unlocked ? "UNLOCKED" : "LOCKED", 11);
-			statusTxt.setFillColor(unlocked ? Theme::SuccessEmerald : Theme::CrimsonAlarm);
+			// Lock / In progress status
+			int lvlNum = static_cast<int>(i) + 1;
+			bool unlocked = SaveSystem::isUnlocked(selectedAct, lvlNum);
+			bool inProg = unlocked && SaveSystem::hasResume(selectedAct, lvlNum);
+			sf::Text statusTxt(engine.theme.fontMono, inProg ? "In progress" : (unlocked ? "UNLOCKED" : "LOCKED"), 11);
+			statusTxt.setFillColor(inProg ? Theme::AccentYellow : (unlocked ? Theme::SuccessEmerald : Theme::CrimsonAlarm));
 			statusTxt.setPosition(sf::Vector2f(levelButtons[i].bounds.position.x + 12.0f, levelButtons[i].bounds.position.y + levelButtons[i].bounds.size.y - 28.0f));
 			target.draw(statusTxt);
 		}

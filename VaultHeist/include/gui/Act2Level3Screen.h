@@ -20,6 +20,7 @@ protected:
     ILevelLogic* getLevelLogic() override;
     void resetLevel() override;
     void syncWithState() override;
+    void reapplyActionSilently(const PlayerAction& action) override;
     float getCanvasBottomReserve() const override { return 64.0f; }
 
 private:

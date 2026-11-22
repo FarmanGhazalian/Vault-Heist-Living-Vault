@@ -94,6 +94,7 @@ void Act2Level3Screen::submitCase(int caseVal)
     action.value = caseVal;
 
     ActionResult res = m_logic.processAction(action);
+    recordSharedAction(action);
     syncWithState();
 
     if (res.correct)
@@ -164,6 +165,18 @@ void Act2Level3Screen::onResetClicked()
 {
     LevelScreenBase::onResetClicked();
     resetLevel();
+}
+
+void Act2Level3Screen::reapplyActionSilently(const PlayerAction& action)
+{
+    m_logic.processAction(action);
+    m_rootNode = m_logic.getTreeRoot();
+    if (m_rootNode)
+    {
+        m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
+    }
+    syncWithState();
 }
 
 void Act2Level3Screen::onNodeClicked(TreeNode* node)

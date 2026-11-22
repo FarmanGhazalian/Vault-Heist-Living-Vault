@@ -109,6 +109,12 @@ void Act3Level4Screen::onResetClicked()
     resetLevel();
 }
 
+void Act3Level4Screen::reapplyActionSilently(const PlayerAction& action)
+{
+    m_logic.processAction(action);
+    syncWithState();
+}
+
 void Act3Level4Screen::handleEvent(const sf::Event& event)
 {
     LevelScreenBase::handleEvent(event);
@@ -127,6 +133,7 @@ void Act3Level4Screen::handleEvent(const sf::Event& event)
         action.value = choice;
 
         ActionResult res = m_logic.processAction(action);
+        recordSharedAction(action);
         m_lastActualCase = m_logic.getLastActualCase();
         m_lastInsertedKey = m_logic.getLastInsertedKey();
         m_rotAnimTimer = 0.65f;
