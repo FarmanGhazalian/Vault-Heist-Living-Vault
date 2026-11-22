@@ -33,6 +33,8 @@ protected:
     void resetLevel() override;
     void syncWithState() override;
     void reapplyActionSilently(const PlayerAction& action) override;
+    float getCanvasBottomReserve() const override { return 115.0f; }
+    NodeTooltipData getNodeTooltipData(TreeNode* node) const override;
 
 private:
     int m_levelNum;
@@ -42,17 +44,24 @@ private:
     int m_firstSelectedIdx;
     TreeNode* m_firstSelectedNode;
 
-    // Transient feedback
+    // Transient feedback & swap animation
     float m_shakeTimer;
     TreeNode* m_shakingNode;
     float m_correctTimer;
     TreeNode* m_correctNode;
     TreeNode* m_hoverNode;
+    int m_hoveredCellIdx = -1;
+    float m_swapAnimTimer = 0.0f;
+    int m_swapIdxA = -1;
+    int m_swapIdxB = -1;
 
-    // Dynamic heap tree structure
+    // Dynamic heap tree structure & array cell bounds
     std::vector<std::unique_ptr<TreeNode>> m_heapTreeNodes;
+    std::vector<sf::FloatRect> m_arrayCellBounds;
 
     const MaxHeap* getHeap() const;
     void rebuildTreeFromHeap();
     int getNodeHeapIndex(TreeNode* node) const;
+    void handleIndexSelection(int idx);
+    void drawArrayStrip(sf::RenderTarget& target);
 };
