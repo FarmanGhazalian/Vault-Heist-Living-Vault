@@ -63,6 +63,7 @@ void Act2Level5Screen::resetLevel()
             m_treeRenderer.setVerticalSpacing(45.0f);
             m_treeRenderer.setMinHorizontalSpacing(28.0f);
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -357,7 +358,6 @@ void Act2Level5Screen::onCustomDraw(sf::RenderTarget& target)
     // Tooltip according to Rule 7
     if (!m_showCutscene)
     {
-        TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
     }
 }
 

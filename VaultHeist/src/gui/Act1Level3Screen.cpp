@@ -41,6 +41,7 @@ void Act1Level3Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -67,6 +68,16 @@ std::string Act1Level3Screen::getLevelSpecificHint()
 ILevelLogic* Act1Level3Screen::getLevelLogic()
 {
     return m_bridge.getLogic();
+}
+
+NodeTooltipData Act1Level3Screen::getNodeTooltipData(TreeNode* node) const
+{
+    NodeTooltipData data = LevelScreenBase::getNodeTooltipData(node);
+    if (node)
+    {
+        data.hideHeight = (m_solvedHeights.find(node->val) == m_solvedHeights.end());
+    }
+    return data;
 }
 
 void Act1Level3Screen::onResetClicked()
@@ -480,5 +491,4 @@ void Act1Level3Screen::drawTooltip(sf::RenderTarget& target, const Theme& theme)
 {
     if (!m_hoverNode) return;
     // In Level 1.3, hide the height line in the tooltip so it never shows or contradicts the puzzle answer.
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, true);
 }

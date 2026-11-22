@@ -5,6 +5,15 @@
 #include "backend/TreeNode.h"
 #include "gui/Theme.h"
 
+struct NodeTooltipData
+{
+    int key = 0;
+    int height = 0;
+    int size = 0;
+    int index = -1;          // >= 0 for heap nodes
+    bool hideHeight = false; // true for unanswered Level 1.3 rooms
+};
+
 // TreeRenderer: Renders generic binary tree (TreeNode* root) in Cyber-Vault Neon style.
 // Handles automatic node placement, edge drawing, state glow, and mouse interaction.
 class TreeRenderer
@@ -20,13 +29,21 @@ public:
     // Compute node coordinates recursively based on canvas bounding box
     void computeLayout(TreeNode* root, sf::FloatRect canvasBounds);
 
+    // Compute bounding box of all laid-out nodes (including node radius)
+    bool computeTreeBoundingBox(TreeNode* root, sf::FloatRect& outBounds) const;
+
     // Compute heights and subtree sizes (leaf height = 1)
     static int updateNodeMetrics(TreeNode* node);
 
     // Shared tooltip height conversion (leaf = 0 in tooltip only)
     static int getTooltipHeight(const TreeNode* node);
 
-    // Shared tooltip renderer according to Rule 7
+    // Window-space cursor-following tooltip (dark glass card, 3-4 rows, edge-flipping)
+    static void drawTooltipAtCursor(sf::RenderTarget& target, const Theme& theme,
+                                    const NodeTooltipData& data,
+                                    sf::Vector2f cursorPos, sf::Vector2f windowSize);
+
+    // Legacy tooltip wrapper
     static void drawNodeTooltip(sf::RenderTarget& target, const Theme& theme, TreeNode* root, TreeNode* hoverNode, bool hideHeight = false);
 
     // Drawing

@@ -48,6 +48,7 @@ void Act2Level3Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -100,6 +101,7 @@ void Act2Level3Screen::submitCase(int caseVal)
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
         setInstruction("Classify removal case for Target Room " + std::to_string(m_currentTarget) + ": Leaf, 1 Child, or 2 Children.");
 
@@ -313,7 +315,6 @@ void Act2Level3Screen::onCustomDraw(sf::RenderTarget& target)
     }
 
     // Tooltip according to Rule 7
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
 }
 
 void Act2Level3Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

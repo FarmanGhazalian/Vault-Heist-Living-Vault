@@ -40,6 +40,7 @@ void Act1Level4Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -311,5 +312,4 @@ void Act1Level4Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
 
 void Act1Level4Screen::drawTooltip(sf::RenderTarget& target, const Theme& theme)
 {
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
 }

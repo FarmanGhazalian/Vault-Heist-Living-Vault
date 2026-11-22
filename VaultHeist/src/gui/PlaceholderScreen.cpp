@@ -16,7 +16,7 @@ void PlaceholderScreen::updateLayout(float w, float h)
 	float ph = 260.0f;
 	float px = (w - pw) * 0.5f;
 	float py = (h - ph) * 0.5f;
-	centerPanel = Panel(sf::FloatRect(sf::Vector2f(px, py), sf::Vector2f(pw, ph)), "SYSTEM FRAMEWORK // STAGE 1 READY");
+	centerPanel = Panel(sf::FloatRect(sf::Vector2f(px, py), sf::Vector2f(pw, ph)), "SYSTEM FRAMEWORK - READY");
 
 	// Button inside panel
 	float bw = 240.0f;

@@ -8,15 +8,31 @@
 // Shared text utilities
 namespace UIText
 {
+	constexpr int ALIGN_LEFT   = 0;
+	constexpr int ALIGN_CENTER = 1;
+	constexpr int ALIGN_RIGHT  = 2;
+
+	// Format an integer as an ordinal string (1st, 2nd, 3rd, 11th, 21st, ...)
+	std::string ordinal(int n);
+
 	// Word-wrap a string into lines that each fit within maxWidth pixels.
 	// Uses the given font and characterSize for measurement.
 	std::vector<std::string> wrapText(const sf::Font& font, const std::string& text,
 	                                  unsigned int charSize, float maxWidth);
 
+	// Center an sf::Text inside a rectangle (SFML 3 origin = bounds.position + bounds.size * 0.5f)
+	void centerTextInRect(sf::Text& text, const sf::FloatRect& rect);
+
 	// Draw multiple wrapped lines into a bounding box, returning total height used.
 	float drawWrapped(sf::RenderTarget& target, const sf::Font& font,
 	                  const std::string& text, unsigned int charSize,
 	                  sf::Color color, sf::Vector2f topLeft, float maxWidth);
+
+	// Draw wrapped text inside a rectangle with padding and alignment (LEFT / CENTER / RIGHT), clipping lines that overflow.
+	float drawWrappedInRect(sf::RenderTarget& target, const sf::Font& font,
+	                        const std::string& text, unsigned int charSize,
+	                        sf::Color color, const sf::FloatRect& rect,
+	                        float padding = 12.0f, int align = ALIGN_LEFT);
 }
 
 // Button Style constants (no enum)

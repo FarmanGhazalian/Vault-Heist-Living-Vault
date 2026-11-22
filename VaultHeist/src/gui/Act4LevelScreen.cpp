@@ -71,6 +71,7 @@ void Act4LevelScreen::rebuildTreeFromHeap()
     m_rootNode = m_heapTreeNodes[0].get();
     TreeRenderer::updateNodeMetrics(m_rootNode);
     m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
 }
 
 int Act4LevelScreen::getNodeHeapIndex(TreeNode* node) const
@@ -316,7 +317,6 @@ void Act4LevelScreen::onCustomDraw(sf::RenderTarget& target)
     // Tooltip
     if (m_hoverNode)
     {
-        TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
     }
 }
 

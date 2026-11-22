@@ -10,18 +10,26 @@
 
 class GameEngine;
 
-// LevelScreenBase: Standardized Canvas + Right Side Panel + Action Bar layout.
-// Handles HUD, 3-Card Side Panel (Objective, Telemetry+Segmented Alarm, Operation Log),
-// Bottom Action Bar (HINT, UNDO, REPLAY, RESET), Pan/Zoom Canvas View, and Result Modal.
+// Log entry types (no enum)
+constexpr int LOG_INFO    = 0;
+constexpr int LOG_CORRECT = 1;
+constexpr int LOG_WRONG   = 2;
+constexpr int LOG_HINT    = 3;
+
+struct LogEntry
+{
+    int type = LOG_INFO;
+    std::string message;
+    int step = 0;
+    float slideTimer = 0.0f;
+};
+
+// LevelScreenBase: Standardized Canvas + Redesigned Right Sidebar + Action Bar layout.
+// Handles HUD, Auto-Fit, Shared Hover Tooltip, 5-Card Sidebar, Pan/Zoom, Undo/Replay, and Result Modal.
 class LevelScreenBase : public Screen
 {
-
-    // ... existing members ...
-    // New members for deferred screen changes (to avoid use‑after‑free when a result modal
-    // invokes a screen transition while it is still active).
     bool m_pendingScreenChange = false;
     std::function<void()> m_pendingCallback;
-
 
 public:
     LevelScreenBase(GameEngine& engine, const std::string& actTitle, const std::string& levelTitle);
@@ -38,7 +46,13 @@ public:
     void setSteps(int currentSteps, int optimalSteps);
     void setPenalty(int penaltyPoints);
     void setInstruction(const std::string& text);
-    void addToLog(const std::string& entry);
+    void setMissionChips(const std::vector<std::string>& chips);
+    void setProgress(int current, int total, const std::string& label);
+    void addToLog(const std::string& entry, int type = LOG_INFO, int step = -1);
+    void triggerMistakeFlash();
+
+    // Shared auto-fit of tree into canvas rectangle (never zooms above 1.0 for small trees)
+    void autoFitTree();
 
     // Shows end-of-level Victory/Defeat dialog with Stars and buttons
     void showResultModal(bool victory, int starCount, int stepCount, int optSteps, int penaltyPoints, int totalScore,
@@ -49,6 +63,7 @@ protected:
     std::string m_actTitle;
     std::string m_levelTitle;
     std::string m_instructionText;
+    std::vector<std::string> m_missionChips;
 
     int   m_currentAlarm;
     int   m_alarmCap;
@@ -57,19 +72,37 @@ protected:
     int   m_optimalSteps;
     int   m_penaltyPoints;
 
+    // Animated telemetry display values (200 ms tick)
+    float m_dispScore;
+    float m_dispSteps;
+    float m_dispPenalty;
+    float m_mistakeFlashTimer;
+
+    // Progress bar state (optional per level)
+    int         m_progressCurrent;
+    int         m_progressTotal;
+    std::string m_progressLabel;
+
     // Viewport & Layout
     sf::FloatRect m_canvasBounds;
     sf::FloatRect m_sidePanelBounds;
     sf::FloatRect m_actionBarBounds;
+    sf::FloatRect m_logCardBounds;
 
-    // Canvas pan/zoom
+    // Canvas pan/zoom & auto-fit
     sf::View     m_canvasView;
     bool         m_isPanning;
     sf::Vector2i m_panStartPixel;
     sf::Vector2f m_panOriginCenter;
     bool         m_spaceHeld;
     float        m_zoomLevel;
+    bool         m_pendingAutoFit;
     Button       m_fitBtn;
+
+    // Shared Hover Tooltip state (120 ms delay, window-space)
+    TreeNode*    m_sharedHoverNode;
+    float        m_hoverDelayTimer;
+    sf::Vector2i m_lastMousePixel;
 
     // Top & Bottom Controls
     Button m_backBtn;
@@ -78,8 +111,10 @@ protected:
     Button m_replayBtn;
     Button m_resetBtn;
 
-    // Operation Log
-    std::vector<std::string> m_operationLog;
+    // Scrollable Operation Log (newest on top, max 200 entries)
+    std::vector<LogEntry> m_logEntries;
+    float m_logScrollOffset;
+    float m_logMaxScroll;
 
     LevelResultModal m_resultModal;
 
@@ -102,6 +137,8 @@ protected:
     virtual ILevelLogic* getLevelLogic() { return nullptr; }
     virtual void resetLevel() {}
     virtual void syncWithState() {}
+    virtual float getCanvasBottomReserve() const { return 0.0f; }
+    virtual NodeTooltipData getNodeTooltipData(TreeNode* node) const;
 
     // Virtual hooks for derived levels to customize
     virtual void onBackClicked();

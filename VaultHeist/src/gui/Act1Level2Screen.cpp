@@ -475,15 +475,15 @@ void Act1Level2Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
     hdr.setPosition(sf::Vector2f(px + 4.0f, py + 4.0f));
     target.draw(hdr);
 
-    std::string preStr = "PREORDER:\n[ ";
-    for (size_t i = 0; i < m_preorder.size(); ++i) preStr += std::to_string(m_preorder[i]) + (i + 1 < m_preorder.size() ? ", " : " ]");
+    std::string preStr = "PREORDER:\n";
+    for (size_t i = 0; i < m_preorder.size(); ++i) preStr += std::to_string(m_preorder[i]) + (i + 1 < m_preorder.size() ? ", " : "");
     sf::Text tPre(theme.fontMono, preStr, 11);
     tPre.setFillColor(Theme::AccentYellow);
     tPre.setPosition(sf::Vector2f(px + 4.0f, py + 26.0f));
     target.draw(tPre);
 
-    std::string inStr = "INORDER:\n[ ";
-    for (size_t i = 0; i < m_inorder.size(); ++i) inStr += std::to_string(m_inorder[i]) + (i + 1 < m_inorder.size() ? ", " : " ]");
+    std::string inStr = "INORDER:\n";
+    for (size_t i = 0; i < m_inorder.size(); ++i) inStr += std::to_string(m_inorder[i]) + (i + 1 < m_inorder.size() ? ", " : "");
     sf::Text tIn(theme.fontMono, inStr, 11);
     tIn.setFillColor(Theme::BorderCyan);
     tIn.setPosition(sf::Vector2f(px + 4.0f, py + 72.0f));

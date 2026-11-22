@@ -40,6 +40,7 @@ void Act3Level4Screen::resetLevel()
         syncWithState();
         if (m_rootNode)
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
     }
 
     float bx = m_canvasBounds.position.x + 10.0f;
@@ -63,6 +64,7 @@ void Act3Level4Screen::syncWithState()
     {
         TreeRenderer::updateNodeMetrics(m_rootNode);
         m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
     }
 }
 
@@ -197,7 +199,6 @@ void Act3Level4Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(flash);
     }
 
-    TreeRenderer::drawNodeTooltip(target, m_engine.theme, m_rootNode, nullptr);
 }
 
 void Act3Level4Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

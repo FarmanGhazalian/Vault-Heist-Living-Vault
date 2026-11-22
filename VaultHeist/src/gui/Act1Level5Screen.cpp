@@ -43,6 +43,7 @@ void Act1Level5Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -86,6 +87,7 @@ void Act1Level5Screen::startSwapAnimation()
     recordPos(m_rootNode);
 
     m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
 
     m_nodeAnims.clear();
     std::function<void(TreeNode*)> setupAnim = [&](TreeNode* n) {
@@ -272,7 +274,6 @@ void Act1Level5Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(redRing);
     }
 
-    TreeRenderer::drawNodeTooltip(target, m_engine.theme, m_rootNode, m_hoverNode, false);
 }
 
 void Act1Level5Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

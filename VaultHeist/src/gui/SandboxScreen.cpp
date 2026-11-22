@@ -1229,11 +1229,24 @@ void SandboxScreen::draw(sf::RenderTarget& target)
         curLogY += 20.0f;
     }
 
-    // Hover Tooltip with Key, Height (leaf=0), Balance Factor
-    if (m_hoveredNode && m_canvasBounds.contains(sf::Vector2f(static_cast<float>(sf::Mouse::getPosition(engine.window).x), static_cast<float>(sf::Mouse::getPosition(engine.window).y))))
+    // Hover Tooltip with Key, Height, Size (plus Index in Heap mode)
+    sf::Vector2i mPx = sf::Mouse::getPosition(engine.window);
+    if (m_hoveredNode && !m_isPanning && m_canvasBounds.contains(sf::Vector2f(static_cast<float>(mPx.x), static_cast<float>(mPx.y))))
     {
-        target.setView(canvasView);
-        TreeRenderer::drawNodeTooltip(target, engine.theme, m_root, m_hoveredNode);
-        target.setView(originalView);
+        TreeRenderer::updateNodeMetrics(m_root);
+        NodeTooltipData tip;
+        tip.key = m_hoveredNode->val;
+        tip.height = (m_mode == SB_BINARY_TREE) ? TreeRenderer::getTooltipHeight(m_hoveredNode) : m_hoveredNode->height;
+        tip.size = m_hoveredNode->size;
+        tip.index = -1;
+        if (m_mode == SB_HEAP && m_heap)
+        {
+            for (int hi = 0; hi < m_heapActiveSize; ++hi)
+            {
+                if (m_heap->getAt(hi) == m_hoveredNode->val) { tip.index = hi; break; }
+            }
+        }
+        TreeRenderer::drawTooltipAtCursor(target, engine.theme, tip,
+            sf::Vector2f(static_cast<float>(mPx.x), static_cast<float>(mPx.y)), windowSize);
     }
 }

@@ -36,10 +36,11 @@ void Act3Level5Screen::resetLevel()
         m_rootNode = m_logic.getTree();
         TreeRenderer::updateNodeMetrics(m_rootNode);
         int k = m_logic.getK();
-        setInstruction("Find the " + std::to_string(k) + "-th smallest node in the AVL tree by clicking along the search path from root!");
+        setInstruction("Find the " + UIText::ordinal(k) + " smallest room in the AVL tree by clicking along the search path from the root.");
         syncWithState();
         if (m_rootNode)
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
     }
 }
 
@@ -163,7 +164,6 @@ void Act3Level5Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(flash);
     }
 
-    TreeRenderer::drawNodeTooltip(target, m_engine.theme, m_rootNode, nullptr);
 }
 
 void Act3Level5Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)
@@ -181,7 +181,7 @@ void Act3Level5Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
     header.setPosition(sf::Vector2f(px, py));
     target.draw(header);
 
-    sf::Text txtK(m_engine.theme.fontMono, "TARGET: " + std::to_string(k) + "-th SMALLEST", 13);
+    sf::Text txtK(m_engine.theme.fontMono, "TARGET: " + UIText::ordinal(k) + " SMALLEST", 13);
     txtK.setFillColor(Theme::AccentYellow);
     txtK.setPosition(sf::Vector2f(px, py + 26.0f));
     target.draw(txtK);

@@ -695,11 +695,16 @@ void EndlessScreen::draw(sf::RenderTarget& target)
     }
 
     // Hover Tooltip
-    if (m_hoveredNode && m_canvasBounds.contains(sf::Vector2f(static_cast<float>(sf::Mouse::getPosition(engine.window).x), static_cast<float>(sf::Mouse::getPosition(engine.window).y))))
+    sf::Vector2i mPx = sf::Mouse::getPosition(engine.window);
+    if (m_hoveredNode && m_canvasBounds.contains(sf::Vector2f(static_cast<float>(mPx.x), static_cast<float>(mPx.y))))
     {
-        target.setView(canvasView);
-        TreeRenderer::drawNodeTooltip(target, engine.theme, m_root, m_hoveredNode);
-        target.setView(originalView);
+        TreeRenderer::updateNodeMetrics(m_root);
+        NodeTooltipData tip;
+        tip.key = m_hoveredNode->val;
+        tip.height = m_hoveredNode->height;
+        tip.size = m_hoveredNode->size;
+        TreeRenderer::drawTooltipAtCursor(target, engine.theme, tip,
+            sf::Vector2f(static_cast<float>(mPx.x), static_cast<float>(mPx.y)), windowSize);
     }
 
     // Game Over Modal Dialog

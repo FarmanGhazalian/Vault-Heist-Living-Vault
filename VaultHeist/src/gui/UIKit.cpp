@@ -5,6 +5,30 @@
 
 namespace UIText
 {
+	std::string ordinal(int n)
+	{
+		int absN = std::abs(n);
+		int mod100 = absN % 100;
+		if (mod100 >= 11 && mod100 <= 13)
+			return std::to_string(n) + "th";
+		switch (absN % 10)
+		{
+			case 1: return std::to_string(n) + "st";
+			case 2: return std::to_string(n) + "nd";
+			case 3: return std::to_string(n) + "rd";
+			default: return std::to_string(n) + "th";
+		}
+	}
+
+	void centerTextInRect(sf::Text& text, const sf::FloatRect& rect)
+	{
+		sf::FloatRect tb = text.getLocalBounds();
+		text.setOrigin(sf::Vector2f(tb.position.x + tb.size.x * 0.5f,
+		                            tb.position.y + tb.size.y * 0.5f));
+		text.setPosition(sf::Vector2f(std::round(rect.position.x + rect.size.x * 0.5f),
+		                              std::round(rect.position.y + rect.size.y * 0.5f)));
+	}
+
 	std::vector<std::string> wrapText(const sf::Font& font, const std::string& text,
 	                                  unsigned int charSize, float maxWidth)
 	{
@@ -101,6 +125,43 @@ namespace UIText
 			y += lineHeight;
 		}
 		return y - topLeft.y;
+	}
+
+	float drawWrappedInRect(sf::RenderTarget& target, const sf::Font& font,
+	                        const std::string& text, unsigned int charSize,
+	                        sf::Color color, const sf::FloatRect& rect,
+	                        float padding, int align)
+	{
+		float usableW = std::max(10.0f, rect.size.x - padding * 2.0f);
+		auto lines = wrapText(font, text, charSize, usableW);
+		float lineHeight = static_cast<float>(charSize) * 1.35f;
+		float y = rect.position.y + padding;
+		float maxY = rect.position.y + rect.size.y - padding;
+
+		for (const auto& line : lines)
+		{
+			if (y + static_cast<float>(charSize) > maxY + 2.0f)
+				break;
+			if (!line.empty())
+			{
+				sf::Text t(font, line, charSize);
+				t.setFillColor(color);
+				sf::FloatRect lb = t.getLocalBounds();
+				float x = rect.position.x + padding - lb.position.x;
+				if (align == ALIGN_CENTER)
+				{
+					x = rect.position.x + (rect.size.x - lb.size.x) * 0.5f - lb.position.x;
+				}
+				else if (align == ALIGN_RIGHT)
+				{
+					x = rect.position.x + rect.size.x - padding - lb.size.x - lb.position.x;
+				}
+				t.setPosition(sf::Vector2f(std::round(x), std::round(y)));
+				target.draw(t);
+			}
+			y += lineHeight;
+		}
+		return y - (rect.position.y + padding);
 	}
 }
 
@@ -212,16 +273,17 @@ void Button::draw(sf::RenderTarget& target, const Theme& theme) const
 	rect.setOutlineThickness(hovered ? 1.5f : 1.0f);
 	target.draw(rect);
 
-	// Label text
+	// Label text: shrink font slightly if label is wider than button interior, then center via SFML 3 origin
 	unsigned int fontSize = (style == BTN_BACK) ? 14 : 15;
 	sf::Text txt(theme.fontUI, label, fontSize);
+	float maxLabelW = std::max(10.0f, bounds.size.x - 16.0f);
+	while (fontSize > 10 && txt.getLocalBounds().size.x > maxLabelW)
+	{
+		fontSize--;
+		txt.setCharacterSize(fontSize);
+	}
 	txt.setFillColor(hovered ? sf::Color::White : textColor);
-
-	// Center text inside button bounds
-	sf::FloatRect tb = txt.getLocalBounds();
-	float tx = bounds.position.x + (bounds.size.x - tb.size.x) * 0.5f - tb.position.x;
-	float ty = bounds.position.y + (bounds.size.y - tb.size.y) * 0.5f - tb.position.y;
-	txt.setPosition(sf::Vector2f(std::round(tx), std::round(ty)));
+	UIText::centerTextInRect(txt, bounds);
 	target.draw(txt);
 }
 
@@ -658,34 +720,37 @@ LevelResultModal::LevelResultModal()
 
 void LevelResultModal::updateLayout(const sf::Vector2f& windowSize)
 {
-	float mw = 480.0f;
+	float mw = std::min(500.0f, windowSize.x * 0.9f);
 	float mh = 350.0f;
 	float mx = std::round((windowSize.x - mw) * 0.5f);
 	float my = std::round((windowSize.y - mh) * 0.5f);
-	float btnY = my + mh - 52.0f;
+	float btnY = my + mh - 54.0f;
+	float bw = 120.0f;
+	float bh = 38.0f;
+	float gap = 12.0f;
 
 	if (won && onNext)
 	{
-		float totalBtnW = 130.0f + 105.0f + 115.0f + 20.0f;
-		float startBX = mx + (mw - totalBtnW) * 0.5f;
-		btnNext.bounds = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(130.0f, 38.0f));
-		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX + 140.0f, btnY), sf::Vector2f(105.0f, 38.0f));
-		btnBack.bounds = sf::FloatRect(sf::Vector2f(startBX + 255.0f, btnY), sf::Vector2f(115.0f, 38.0f));
+		float totalBtnW = bw * 3.0f + gap * 2.0f;
+		float startBX = std::round(mx + (mw - totalBtnW) * 0.5f);
+		btnNext.bounds  = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(bw, bh));
+		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX + bw + gap, btnY), sf::Vector2f(bw, bh));
+		btnBack.bounds  = sf::FloatRect(sf::Vector2f(startBX + (bw + gap) * 2.0f, btnY), sf::Vector2f(bw, bh));
 	}
 	else if (!won && onReplay)
 	{
-		float totalBtnW = 105.0f + 105.0f + 115.0f + 20.0f;
-		float startBX = mx + (mw - totalBtnW) * 0.5f;
-		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(105.0f, 38.0f));
-		btnReplay.bounds = sf::FloatRect(sf::Vector2f(startBX + 115.0f, btnY), sf::Vector2f(105.0f, 38.0f));
-		btnBack.bounds = sf::FloatRect(sf::Vector2f(startBX + 230.0f, btnY), sf::Vector2f(115.0f, 38.0f));
+		float totalBtnW = bw * 3.0f + gap * 2.0f;
+		float startBX = std::round(mx + (mw - totalBtnW) * 0.5f);
+		btnRetry.bounds  = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(bw, bh));
+		btnReplay.bounds = sf::FloatRect(sf::Vector2f(startBX + bw + gap, btnY), sf::Vector2f(bw, bh));
+		btnBack.bounds   = sf::FloatRect(sf::Vector2f(startBX + (bw + gap) * 2.0f, btnY), sf::Vector2f(bw, bh));
 	}
 	else
 	{
-		float totalBtnW = 120.0f + 130.0f + 16.0f;
-		float startBX = mx + (mw - totalBtnW) * 0.5f;
-		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(120.0f, 38.0f));
-		btnBack.bounds = sf::FloatRect(sf::Vector2f(startBX + 136.0f, btnY), sf::Vector2f(130.0f, 38.0f));
+		float totalBtnW = bw * 2.0f + gap;
+		float startBX = std::round(mx + (mw - totalBtnW) * 0.5f);
+		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(bw, bh));
+		btnBack.bounds  = sf::FloatRect(sf::Vector2f(startBX + bw + gap, btnY), sf::Vector2f(bw, bh));
 	}
 }
 
@@ -840,7 +905,7 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	target.draw(backdrop);
 
 	// Modal window dimensions
-	float mw = 480.0f;
+	float mw = std::min(500.0f, windowSize.x * 0.9f);
 	float mh = 350.0f;
 	float mx = std::round((windowSize.x - mw) * 0.5f);
 	float my = std::round((windowSize.y - mh) * 0.5f);
@@ -855,24 +920,14 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	sf::Text titleText(theme.fontUI, title, 22);
 	titleText.setFillColor(borderColor);
 	titleText.setStyle(sf::Text::Bold);
-	sf::FloatRect tb = titleText.getLocalBounds();
-	titleText.setPosition(sf::Vector2f(std::round(mx + (mw - tb.size.x) * 0.5f - tb.position.x), my + 18.0f));
+	UIText::centerTextInRect(titleText, sf::FloatRect(sf::Vector2f(mx, my + 12.0f), sf::Vector2f(mw, 30.0f)));
 	target.draw(titleText);
 
 	// Sub-message with wrap support
-	auto msgLines = UIText::wrapText(theme.fontUI, message, 13, mw - 40.0f);
-	float msgY = my + 46.0f;
-	for (const auto& line : msgLines)
-	{
-		sf::Text msgText(theme.fontUI, line, 13);
-		msgText.setFillColor(Theme::TextMuted);
-		sf::FloatRect mb = msgText.getLocalBounds();
-		msgText.setPosition(sf::Vector2f(std::round(mx + (mw - mb.size.x) * 0.5f - mb.position.x), msgY));
-		target.draw(msgText);
-		msgY += 16.0f;
-	}
+	UIText::drawWrappedInRect(target, theme.fontUI, message, 13, Theme::TextMuted,
+	                          sf::FloatRect(sf::Vector2f(mx, my + 42.0f), sf::Vector2f(mw, 36.0f)), 16.0f, UIText::ALIGN_CENTER);
 
-	// Draw Stars [ ★ ★ ★ ]
+	// Draw Stars
 	std::string starStr = "";
 	for (int i = 0; i < 3; i++)
 	{
@@ -881,15 +936,14 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	sf::Text starText(theme.fontMono, won ? ("RATING: " + starStr) : "RATING: FAILED", 15);
 	starText.setFillColor(won ? Theme::AccentYellow : Theme::CrimsonAlarm);
 	starText.setStyle(sf::Text::Bold);
-	sf::FloatRect stb = starText.getLocalBounds();
-	starText.setPosition(sf::Vector2f(std::round(mx + (mw - stb.size.x) * 0.5f - stb.position.x), my + 78.0f));
+	UIText::centerTextInRect(starText, sf::FloatRect(sf::Vector2f(mx, my + 78.0f), sf::Vector2f(mw, 24.0f)));
 	target.draw(starText);
 
 	// Stats Box
-	float sbW = mw - 50.0f;
+	float sbW = mw - 48.0f;
 	float sbH = 90.0f;
-	float sbX = mx + 25.0f;
-	float sbY = my + 108.0f;
+	float sbX = mx + 24.0f;
+	float sbY = my + 110.0f;
 
 	sf::RectangleShape statsBox(sf::Vector2f(sbW, sbH));
 	statsBox.setPosition(sf::Vector2f(sbX, sbY));
@@ -899,11 +953,11 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	target.draw(statsBox);
 
 	// Stats Content (Two columns)
-	std::string col1 = "STEPS TAKEN:  " + std::to_string(steps) + "\n" +
-	                   "OPTIMAL STEPS:" + std::to_string(optimalSteps);
+	std::string col1 = "STEPS TAKEN:   " + std::to_string(steps) + "\n" +
+	                   "OPTIMAL STEPS: " + std::to_string(optimalSteps);
 	sf::Text tCol1(theme.fontMono, col1, 12);
 	tCol1.setFillColor(Theme::TextPrimary);
-	tCol1.setPosition(sf::Vector2f(sbX + 20.0f, sbY + 20.0f));
+	tCol1.setPosition(sf::Vector2f(sbX + 18.0f, sbY + 22.0f));
 	target.draw(tCol1);
 
 	std::string col2 = "PENALTIES:   -" + std::to_string(penalties) + " pts\n" +
@@ -911,19 +965,16 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	sf::Text tCol2(theme.fontMono, col2, 12);
 	tCol2.setFillColor(won ? Theme::SuccessEmerald : Theme::CrimsonAlarm);
 	tCol2.setStyle(sf::Text::Bold);
-	tCol2.setPosition(sf::Vector2f(sbX + sbW * 0.52f, sbY + 20.0f));
+	tCol2.setPosition(sf::Vector2f(sbX + sbW * 0.52f, sbY + 22.0f));
 	target.draw(tCol2);
 
 	// Leaderboard Line
 	if (!leaderboardText.empty())
 	{
-		sf::Text tLb(theme.fontMono, leaderboardText, 13);
 		bool isHigh = (leaderboardText.find("New high score") != std::string::npos);
-		tLb.setFillColor(isHigh ? Theme::AccentYellow : Theme::TextMuted);
-		tLb.setStyle(isHigh ? sf::Text::Bold : sf::Text::Regular);
-		sf::FloatRect lbb = tLb.getLocalBounds();
-		tLb.setPosition(sf::Vector2f(std::round(mx + (mw - lbb.size.x) * 0.5f - lbb.position.x), my + 215.0f));
-		target.draw(tLb);
+		UIText::drawWrappedInRect(target, theme.fontMono, leaderboardText, 12,
+		                          isHigh ? Theme::AccentYellow : Theme::TextMuted,
+		                          sf::FloatRect(sf::Vector2f(mx, my + 206.0f), sf::Vector2f(mw, 36.0f)), 16.0f, UIText::ALIGN_CENTER);
 	}
 
 	// Draw Buttons

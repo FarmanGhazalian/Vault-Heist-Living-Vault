@@ -38,6 +38,7 @@ void Act2Level1Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -216,7 +217,6 @@ void Act2Level1Screen::onCustomDraw(sf::RenderTarget& target)
     }
 
     // Tooltip according to Rule 7
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
 }
 
 void Act2Level1Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

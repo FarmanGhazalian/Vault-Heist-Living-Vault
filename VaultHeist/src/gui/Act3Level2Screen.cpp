@@ -45,6 +45,7 @@ void Act3Level2Screen::resetLevel()
         syncWithState();
         if (m_rootNode)
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
     }
 
     float bx = m_canvasBounds.position.x + 10.0f;
@@ -264,7 +265,6 @@ void Act3Level2Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(flash);
     }
 
-    TreeRenderer::drawNodeTooltip(target, m_engine.theme, m_rootNode, nullptr);
 }
 
 void Act3Level2Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

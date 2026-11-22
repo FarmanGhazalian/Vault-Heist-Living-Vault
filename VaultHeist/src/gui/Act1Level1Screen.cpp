@@ -35,6 +35,7 @@ void Act1Level1Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -280,7 +281,7 @@ void Act1Level1Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
     int count = 0;
     for (const auto& p : m_visitedOrder)
     {
-        seqStr += "[" + std::to_string(p.second) + "] Room " + std::to_string(p.first) + "  ";
+        seqStr += std::to_string(p.second) + ". Room " + std::to_string(p.first) + "  ";
         count++;
         if (count % 2 == 0) seqStr += "\n";
     }
@@ -294,5 +295,4 @@ void Act1Level1Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
 
 void Act1Level1Screen::drawTooltip(sf::RenderTarget& target, const Theme& theme)
 {
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
 }

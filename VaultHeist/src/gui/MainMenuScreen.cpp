@@ -198,7 +198,7 @@ void MainMenuScreen::draw(sf::RenderTarget& target)
 	target.draw(title);
 
 	// Subtitle
-	sf::Text sub(engine.theme.fontUI, "THE LIVING VAULT // SYSTEM CORE", 15);
+	sf::Text sub(engine.theme.fontUI, "THE LIVING VAULT - SYSTEM CORE", 15);
 	sub.setFillColor(Theme::AccentYellow);
 	sf::FloatRect sb = sub.getLocalBounds();
 	sub.setPosition(sf::Vector2f(std::round(cx - sb.size.x * 0.5f - sb.position.x), titleY + 54.0f));
@@ -211,7 +211,7 @@ void MainMenuScreen::draw(sf::RenderTarget& target)
 	target.draw(saveStatus);
 
 	// Version / Info label
-	sf::Text ver(engine.theme.fontMono, "CYBER-VAULT v2.0 // FAST & LEAN", 12);
+	sf::Text ver(engine.theme.fontMono, "CYBER-VAULT v2.0 - READY", 12);
 	ver.setFillColor(Theme::TextMuted);
 	sf::FloatRect vb = ver.getLocalBounds();
 	ver.setPosition(sf::Vector2f(windowSize.x - vb.size.x - 24.0f, windowSize.y - 32.0f));

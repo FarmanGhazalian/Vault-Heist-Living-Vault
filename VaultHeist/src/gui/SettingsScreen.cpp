@@ -7,71 +7,85 @@
 #include "backend/TestSuite.h"
 #include <cmath>
 #include <algorithm>
+#include <sstream>
+#include <iomanip>
 #include <thread>
 
 SettingsScreen::SettingsScreen(GameEngine& gameEngine)
-    : engine(gameEngine),
-      windowSize(gameEngine.getWindowSize()),
-      btnBack("< BACK", sf::FloatRect(sf::Vector2f(24.0f, 24.0f), sf::Vector2f(100.0f, 36.0f)), BTN_BACK),
-      btnAudioToggle("AUDIO: ON", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(180.0f, 40.0f)), BTN_PRIMARY),
-      btnSpeed05("0.5x", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(70.0f, 38.0f)), BTN_SECONDARY),
-      btnSpeed10("1.0x", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(70.0f, 38.0f)), BTN_PRIMARY),
-      btnSpeed15("1.5x", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(70.0f, 38.0f)), BTN_SECONDARY),
-      btnSpeed20("2.0x", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(70.0f, 38.0f)), BTN_SECONDARY),
-      btnResetProgress("RESET CAMPAIGN PROGRESS", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(260.0f, 42.0f)), BTN_DANGER),
-      btnBenchmark("RUN BENCHMARK", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(170.0f, 40.0f)), BTN_SECONDARY),
-      btnTestSuite("RUN TEST CASES", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(170.0f, 40.0f)), BTN_SECONDARY)
+    : engine(gameEngine)
+    , windowSize(gameEngine.getWindowSize())
+    , btnBack("< BACK", sf::FloatRect(sf::Vector2f(16.0f, 11.0f), sf::Vector2f(90.0f, 32.0f)), BTN_BACK)
+    , btnAudioToggle("ON", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(220.0f, 40.0f)), BTN_PRIMARY)
+    , btnResetProgress("RESET PROGRESS", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(220.0f, 40.0f)), BTN_DANGER)
+    , btnTestSuite("RUN TESTS", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(220.0f, 40.0f)), BTN_SECONDARY)
+    , btnBenchmark("RUN BENCHMARKS", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(220.0f, 40.0f)), BTN_SECONDARY)
 {
-    btnAudioToggle.label = engine.audio.isMuted() ? "AUDIO: MUTED" : "AUDIO: ON";
-    updateSpeedButtons();
+    bool muted = engine.audio.isMuted();
+    btnAudioToggle.label = muted ? "MUTED" : "ON";
+    btnAudioToggle.style = muted ? BTN_SECONDARY : BTN_PRIMARY;
     updateLayout(windowSize.x, windowSize.y);
 }
 
-void SettingsScreen::updateSpeedButtons()
+void SettingsScreen::setStatus(const std::string& s)
 {
-    float cur = AnimationController::getSpeed();
-    btnSpeed05.style = (std::abs(cur - 0.5f) < 0.1f) ? BTN_PRIMARY : BTN_SECONDARY;
-    btnSpeed10.style = (std::abs(cur - 1.0f) < 0.1f) ? BTN_PRIMARY : BTN_SECONDARY;
-    btnSpeed15.style = (std::abs(cur - 1.5f) < 0.1f) ? BTN_PRIMARY : BTN_SECONDARY;
-    btnSpeed20.style = (std::abs(cur - 2.0f) < 0.1f) ? BTN_PRIMARY : BTN_SECONDARY;
+    std::lock_guard<std::mutex> lk(m_statusMutex);
+    m_testingStatus = s;
+}
+
+std::string SettingsScreen::getStatus()
+{
+    std::lock_guard<std::mutex> lk(m_statusMutex);
+    return m_testingStatus;
+}
+
+void SettingsScreen::setSliderFromMouseX(float mouseX)
+{
+    float t = (mouseX - m_sliderTrack.position.x) / std::max(1.0f, m_sliderTrack.size.x);
+    t = std::clamp(t, 0.0f, 1.0f);
+    float rawSpeed = 0.5f + t * 1.5f; // 0.5x to 2.0x
+    float snapped = std::round(rawSpeed * 10.0f) / 10.0f;
+    SettingsManager::setSpeed(snapped);
 }
 
 void SettingsScreen::updateLayout(float w, float h)
 {
     windowSize = sf::Vector2f(w, h);
-    btnBack.bounds = sf::FloatRect(sf::Vector2f(24.0f, 24.0f), sf::Vector2f(100.0f, 36.0f));
+    btnBack.bounds = sf::FloatRect(sf::Vector2f(16.0f, 11.0f), sf::Vector2f(90.0f, 32.0f));
 
-    float cx = w * 0.5f;
-    float startY = 170.0f;
+    float colW = std::min(760.0f, w - 48.0f);
+    float colX = std::round((w - colW) * 0.5f);
+    float headerH = 55.0f;
+    float colY = headerH + 36.0f;
+    m_rowHeight = 52.0f;
+    m_rowStartY = colY + 24.0f;
 
-    // Centered Audio Toggle
-    float audioW = 200.0f;
-    btnAudioToggle.bounds = sf::FloatRect(sf::Vector2f(std::round(cx - audioW * 0.5f), startY), sf::Vector2f(audioW, 40.0f));
+    // 4 rows (AUDIO, ANIMATION, PROGRESS, TESTING) + testing second row / status area
+    float colH = std::max(340.0f, 24.0f + m_rowHeight * 4.0f + 92.0f);
+    m_columnBounds = sf::FloatRect(sf::Vector2f(colX, colY), sf::Vector2f(colW, colH));
 
-    // Centered Speed Buttons row
-    float spW = 75.0f;
-    float spSpacing = 16.0f;
-    float totalSpW = 4.0f * spW + 3.0f * spSpacing;
-    float startSpX = std::round(cx - totalSpW * 0.5f);
-    float spY = startY + 100.0f;
+    float ctrlW = 220.0f;
+    float ctrlH = 40.0f;
+    float rightEdge = colX + colW - 24.0f;
+    float ctrlX = rightEdge - ctrlW;
 
-    btnSpeed05.bounds = sf::FloatRect(sf::Vector2f(startSpX, spY), sf::Vector2f(spW, 38.0f));
-    btnSpeed10.bounds = sf::FloatRect(sf::Vector2f(startSpX + spW + spSpacing, spY), sf::Vector2f(spW, 38.0f));
-    btnSpeed15.bounds = sf::FloatRect(sf::Vector2f(startSpX + (spW + spSpacing) * 2.0f, spY), sf::Vector2f(spW, 38.0f));
-    btnSpeed20.bounds = sf::FloatRect(sf::Vector2f(startSpX + (spW + spSpacing) * 3.0f, spY), sf::Vector2f(spW, 38.0f));
+    // Row 0: AUDIO
+    float r0Y = m_rowStartY + (m_rowHeight - ctrlH) * 0.5f;
+    btnAudioToggle.bounds = sf::FloatRect(sf::Vector2f(ctrlX, r0Y), sf::Vector2f(ctrlW, ctrlH));
 
-    // Centered Reset Progress Button
-    float rstW = 260.0f;
-    btnResetProgress.bounds = sf::FloatRect(sf::Vector2f(std::round(cx - rstW * 0.5f), spY + 95.0f), sf::Vector2f(rstW, 38.0f));
+    // Row 1: ANIMATION (slider width = 220 - 48 value readout = 172, or 220px slider with value on right)
+    float r1MidY = m_rowStartY + m_rowHeight * 1.0f + m_rowHeight * 0.5f;
+    float sliderW = 168.0f;
+    m_sliderTrack = sf::FloatRect(sf::Vector2f(rightEdge - sliderW - 52.0f, r1MidY - 4.0f), sf::Vector2f(sliderW, 8.0f));
 
-    // Centered Diagnostics Row (RUN BENCHMARK & RUN TEST CASES)
-    float diagW = 175.0f;
-    float diagSpacing = 20.0f;
-    float diagTotalW = 2.0f * diagW + diagSpacing;
-    float diagStartX = std::round(cx - diagTotalW * 0.5f);
-    float diagY = spY + 185.0f;
-    btnBenchmark.bounds = sf::FloatRect(sf::Vector2f(diagStartX, diagY), sf::Vector2f(diagW, 40.0f));
-    btnTestSuite.bounds = sf::FloatRect(sf::Vector2f(diagStartX + diagW + diagSpacing, diagY), sf::Vector2f(diagW, 40.0f));
+    // Row 2: PROGRESS
+    float r2Y = m_rowStartY + m_rowHeight * 2.0f + (m_rowHeight - ctrlH) * 0.5f;
+    btnResetProgress.bounds = sf::FloatRect(sf::Vector2f(ctrlX, r2Y), sf::Vector2f(ctrlW, ctrlH));
+
+    // Row 3: TESTING (two equal 220x40 buttons side-by-side right-aligned, or wrapped if column narrow)
+    float r3Y = m_rowStartY + m_rowHeight * 3.0f + (m_rowHeight - ctrlH) * 0.5f;
+    float gap = 12.0f;
+    btnBenchmark.bounds = sf::FloatRect(sf::Vector2f(rightEdge - ctrlW, r3Y), sf::Vector2f(ctrlW, ctrlH));
+    btnTestSuite.bounds = sf::FloatRect(sf::Vector2f(rightEdge - ctrlW * 2.0f - gap, r3Y), sf::Vector2f(ctrlW, ctrlH));
 }
 
 void SettingsScreen::onResize(unsigned int width, unsigned int height)
@@ -83,13 +97,43 @@ void SettingsScreen::handleEvent(const sf::Event& event)
 {
     btnBack.handleEvent(event);
     btnAudioToggle.handleEvent(event);
-    btnSpeed05.handleEvent(event);
-    btnSpeed10.handleEvent(event);
-    btnSpeed15.handleEvent(event);
-    btnSpeed20.handleEvent(event);
     btnResetProgress.handleEvent(event);
-    btnBenchmark.handleEvent(event);
     btnTestSuite.handleEvent(event);
+    btnBenchmark.handleEvent(event);
+
+    if (const auto* mb = event.getIf<sf::Event::MouseButtonPressed>())
+    {
+        if (mb->button == sf::Mouse::Button::Left)
+        {
+            sf::FloatRect hitTrack(
+                sf::Vector2f(m_sliderTrack.position.x - 10.0f, m_sliderTrack.position.y - 14.0f),
+                sf::Vector2f(m_sliderTrack.size.x + 20.0f, m_sliderTrack.size.y + 28.0f));
+            sf::Vector2f mpos(static_cast<float>(mb->position.x), static_cast<float>(mb->position.y));
+            if (hitTrack.contains(mpos))
+            {
+                m_draggingSlider = true;
+                setSliderFromMouseX(mpos.x);
+                engine.audio.playClick();
+                return;
+            }
+        }
+    }
+    else if (const auto* mm = event.getIf<sf::Event::MouseMoved>())
+    {
+        if (m_draggingSlider)
+        {
+            setSliderFromMouseX(static_cast<float>(mm->position.x));
+            return;
+        }
+    }
+    else if (const auto* mr = event.getIf<sf::Event::MouseButtonReleased>())
+    {
+        if (mr->button == sf::Mouse::Button::Left && m_draggingSlider)
+        {
+            m_draggingSlider = false;
+            return;
+        }
+    }
 
     if (btnBack.isClicked())
     {
@@ -102,54 +146,26 @@ void SettingsScreen::handleEvent(const sf::Event& event)
     if (btnAudioToggle.isClicked())
     {
         btnAudioToggle.resetClick();
-        bool newAudio = engine.audio.isMuted(); // If currently muted, turn ON
+        bool newAudio = engine.audio.isMuted();
         SettingsManager::setAudio(newAudio, engine.audio);
-        btnAudioToggle.label = engine.audio.isMuted() ? "AUDIO: MUTED" : "AUDIO: ON";
-        if (!engine.audio.isMuted()) engine.audio.playClick();
+        bool muted = engine.audio.isMuted();
+        btnAudioToggle.label = muted ? "MUTED" : "ON";
+        btnAudioToggle.style = muted ? BTN_SECONDARY : BTN_PRIMARY;
+        if (!muted) engine.audio.playClick();
         return;
     }
-
-    auto handleSpeed = [this](float spd) {
-        SettingsManager::setSpeed(spd);
-        updateSpeedButtons();
-        engine.audio.playClick();
-        engine.showToast("Animation speed set to " + std::to_string(spd).substr(0, 3) + "x", TOAST_INFO);
-    };
-
-    if (btnSpeed05.isClicked()) { btnSpeed05.resetClick(); handleSpeed(0.5f); return; }
-    if (btnSpeed10.isClicked()) { btnSpeed10.resetClick(); handleSpeed(1.0f); return; }
-    if (btnSpeed15.isClicked()) { btnSpeed15.resetClick(); handleSpeed(1.5f); return; }
-    if (btnSpeed20.isClicked()) { btnSpeed20.resetClick(); handleSpeed(2.0f); return; }
 
     if (btnResetProgress.isClicked())
     {
         btnResetProgress.resetClick();
         engine.audio.playClick();
         engine.showConfirmModal("RESET PROGRESS",
-            "Are you sure you want to reset all campaign progress?\nOnly Sector 1.1 will remain unlocked.",
+            "Are you sure you want to reset all campaign progress?\nOnly Room 1.1 will remain unlocked.",
             [this]() {
                 SettingsManager::resetProgress();
-                engine.showToast("Campaign progress reset to fresh state.", TOAST_INFO);
+                engine.showToast("Campaign progress reset.", TOAST_INFO);
             },
             nullptr);
-        return;
-    }
-
-    if (btnBenchmark.isClicked() && !m_benchmarkRunning)
-    {
-        btnBenchmark.resetClick();
-        engine.audio.playClick();
-        m_benchmarkRunning = true;
-        btnBenchmark.enabled = false;
-        btnBenchmark.label = "BENCHMARKING...";
-
-        std::thread([this]() {
-            Benchmark::runAll("benchmark_results.csv");
-            m_benchmarkRunning = false;
-            btnBenchmark.enabled = true;
-            btnBenchmark.label = "RUN BENCHMARK";
-            engine.showToast("Benchmark complete, saved to benchmark_results.csv", TOAST_INFO);
-        }).detach();
         return;
     }
 
@@ -159,16 +175,39 @@ void SettingsScreen::handleEvent(const sf::Event& event)
         engine.audio.playClick();
         m_testsRunning = true;
         btnTestSuite.enabled = false;
-        btnTestSuite.label = "TESTING...";
+        btnTestSuite.label = "RUNNING...";
+        setStatus("Running unit test suite in background...");
 
         std::thread([this]() {
             int p = 0, f = 0;
             TestSuite::runAll("test_report.txt", &p, &f);
             m_testsRunning = false;
             btnTestSuite.enabled = true;
-            btnTestSuite.label = "RUN TEST CASES";
+            btnTestSuite.label = "RUN TESTS";
             std::string msg = "Tests complete (" + std::to_string(p) + "/" + std::to_string(p + f) + " passed), saved to test_report.txt";
+            setStatus(msg);
             engine.showToast(msg, f == 0 ? TOAST_CORRECT : TOAST_ERROR);
+        }).detach();
+        return;
+    }
+
+    if (btnBenchmark.isClicked() && !m_benchmarkRunning)
+    {
+        btnBenchmark.resetClick();
+        engine.audio.playClick();
+        m_benchmarkRunning = true;
+        btnBenchmark.enabled = false;
+        btnBenchmark.label = "RUNNING...";
+        setStatus("Running performance benchmarks in background...");
+
+        std::thread([this]() {
+            Benchmark::runAll("benchmark_results.csv");
+            m_benchmarkRunning = false;
+            btnBenchmark.enabled = true;
+            btnBenchmark.label = "RUN BENCHMARKS";
+            std::string msg = "Benchmark complete, saved to benchmark_results.csv";
+            setStatus(msg);
+            engine.showToast(msg, TOAST_INFO);
         }).detach();
         return;
     }
@@ -191,64 +230,111 @@ void SettingsScreen::update(float dt)
 
 void SettingsScreen::draw(sf::RenderTarget& target)
 {
-    btnBack.draw(target, engine.theme);
+    const Theme& theme = engine.theme;
+    float w = windowSize.x;
 
-    float cx = windowSize.x * 0.5f;
+    // Top Header Bar (consistent with level screens)
+    sf::RectangleShape hudBar(sf::Vector2f(w, 55.0f));
+    hudBar.setFillColor(sf::Color(13, 19, 33, 240));
+    hudBar.setOutlineThickness(1.0f);
+    hudBar.setOutlineColor(sf::Color(55, 75, 105, 160));
+    target.draw(hudBar);
 
-    // Header Title
-    sf::Text title(engine.theme.fontUI, "SYSTEM SETTINGS", 26);
+    btnBack.draw(target, theme);
+
+    sf::Text title(theme.fontUI, "SYSTEM SETTINGS", 20);
     title.setFillColor(Theme::TextPrimary);
-    sf::FloatRect tb = title.getLocalBounds();
-    title.setPosition(sf::Vector2f(std::round(cx - tb.size.x * 0.5f - tb.position.x), 36.0f));
+    title.setStyle(sf::Text::Bold);
+    UIText::centerTextInRect(title, sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(w, 55.0f)));
     target.draw(title);
 
-    // Main Panel Container
-    float pw = std::min(680.0f, windowSize.x - 60.0f);
-    float ph = 480.0f;
-    float px = std::round(cx - pw * 0.5f);
-    float py = 90.0f;
-    sf::FloatRect panelBounds(sf::Vector2f(px, py), sf::Vector2f(pw, ph));
+    // Centered Settings Column Card
+    sf::RectangleShape colBg(m_columnBounds.size);
+    colBg.setPosition(m_columnBounds.position);
+    colBg.setFillColor(sf::Color(13, 19, 33, 232));
+    colBg.setOutlineThickness(1.0f);
+    colBg.setOutlineColor(sf::Color(55, 75, 105, 160));
+    target.draw(colBg);
 
-    engine.theme.drawPanel(target, panelBounds, Theme::BorderCyan, 1.2f);
-    engine.theme.drawGlowOutline(target, panelBounds, Theme::BorderCyan, 0.6f);
+    sf::RectangleShape accent(sf::Vector2f(3.0f, m_columnBounds.size.y));
+    accent.setPosition(m_columnBounds.position);
+    accent.setFillColor(Theme::BorderCyan);
+    target.draw(accent);
 
-    // Section 1: Audio Control
-    sf::Text audioLabel(engine.theme.fontUI, "MASTER AUDIO SYSTEM", 15);
-    audioLabel.setFillColor(Theme::BorderCyan);
-    sf::FloatRect alb = audioLabel.getLocalBounds();
-    audioLabel.setPosition(sf::Vector2f(std::round(cx - alb.size.x * 0.5f - alb.position.x), py + 25.0f));
-    target.draw(audioLabel);
+    float colX = m_columnBounds.position.x;
+    float colW = m_columnBounds.size.x;
+    float labelX = colX + 24.0f;
 
-    btnAudioToggle.draw(target, engine.theme);
+    auto drawRowHeader = [&](int idx, const std::string& secTag, const std::string& labelStr) {
+        float ry = m_rowStartY + idx * m_rowHeight;
+        sf::Text sec(theme.fontMono, secTag, 10);
+        sec.setFillColor(Theme::BorderCyan);
+        sec.setStyle(sf::Text::Bold);
+        sec.setPosition(sf::Vector2f(labelX, ry + 8.0f));
+        target.draw(sec);
 
-    // Section 2: Animation Speed
-    sf::Text speedLabel(engine.theme.fontUI, "GLOBAL ANIMATION SPEED", 15);
-    speedLabel.setFillColor(Theme::BorderCyan);
-    sf::FloatRect slb = speedLabel.getLocalBounds();
-    speedLabel.setPosition(sf::Vector2f(std::round(cx - slb.size.x * 0.5f - slb.position.x), py + 115.0f));
-    target.draw(speedLabel);
+        sf::Text lbl(theme.fontUI, labelStr, 15);
+        lbl.setFillColor(Theme::TextPrimary);
+        lbl.setPosition(sf::Vector2f(labelX, ry + 22.0f));
+        target.draw(lbl);
 
-    btnSpeed05.draw(target, engine.theme);
-    btnSpeed10.draw(target, engine.theme);
-    btnSpeed15.draw(target, engine.theme);
-    btnSpeed20.draw(target, engine.theme);
+        // Thin divider line below row
+        sf::RectangleShape div(sf::Vector2f(colW - 48.0f, 1.0f));
+        div.setPosition(sf::Vector2f(labelX, ry + m_rowHeight));
+        div.setFillColor(sf::Color(55, 75, 105, 120));
+        target.draw(div);
+    };
 
-    // Section 3: Reset Campaign Progress
-    sf::Text resetLabel(engine.theme.fontUI, "SESSION PROGRESSION", 15);
-    resetLabel.setFillColor(Theme::BorderCyan);
-    sf::FloatRect rlb = resetLabel.getLocalBounds();
-    resetLabel.setPosition(sf::Vector2f(std::round(cx - rlb.size.x * 0.5f - rlb.position.x), py + 205.0f));
-    target.draw(resetLabel);
+    drawRowHeader(0, "AUDIO",     "Sound Effects & Telemetry");
+    drawRowHeader(1, "ANIMATION", "Global Animation Speed");
+    drawRowHeader(2, "PROGRESS",  "Reset Campaign Save Data");
+    drawRowHeader(3, "TESTING",   "Unit Tests & Performance Benchmarks");
 
-    btnResetProgress.draw(target, engine.theme);
+    // Draw Audio toggle button
+    btnAudioToggle.draw(target, theme);
 
-    // Section 4: Diagnostics & Benchmarks
-    sf::Text diagLabel(engine.theme.fontUI, "SYSTEM DIAGNOSTICS & BENCHMARKS", 15);
-    diagLabel.setFillColor(Theme::BorderCyan);
-    sf::FloatRect dlb = diagLabel.getLocalBounds();
-    diagLabel.setPosition(sf::Vector2f(std::round(cx - dlb.size.x * 0.5f - dlb.position.x), py + 295.0f));
-    target.draw(diagLabel);
+    // Draw Speed Slider + value readout on right
+    float speed = AnimationController::getSpeed();
+    float t = std::clamp((speed - 0.5f) / 1.5f, 0.0f, 1.0f);
 
-    btnBenchmark.draw(target, engine.theme);
-    btnTestSuite.draw(target, engine.theme);
+    sf::RectangleShape trackBg(m_sliderTrack.size);
+    trackBg.setPosition(m_sliderTrack.position);
+    trackBg.setFillColor(sf::Color(22, 30, 46, 230));
+    trackBg.setOutlineThickness(1.0f);
+    trackBg.setOutlineColor(Theme::BorderMuted);
+    target.draw(trackBg);
+
+    sf::RectangleShape trackFill(sf::Vector2f(m_sliderTrack.size.x * t, m_sliderTrack.size.y));
+    trackFill.setPosition(m_sliderTrack.position);
+    trackFill.setFillColor(Theme::BorderCyan);
+    target.draw(trackFill);
+
+    sf::CircleShape knob(8.0f);
+    knob.setOrigin(sf::Vector2f(8.0f, 8.0f));
+    knob.setPosition(sf::Vector2f(m_sliderTrack.position.x + m_sliderTrack.size.x * t, m_sliderTrack.position.y + m_sliderTrack.size.y * 0.5f));
+    knob.setFillColor(Theme::TextPrimary);
+    knob.setOutlineThickness(2.0f);
+    knob.setOutlineColor(Theme::BorderCyan);
+    target.draw(knob);
+
+    std::ostringstream spdStream;
+    spdStream << std::fixed << std::setprecision(1) << speed << "x";
+    sf::Text spdVal(theme.fontMono, spdStream.str(), 14);
+    spdVal.setFillColor(Theme::BorderCyan);
+    spdVal.setStyle(sf::Text::Bold);
+    sf::FloatRect svb = spdVal.getLocalBounds();
+    spdVal.setPosition(sf::Vector2f(std::round(colX + colW - 24.0f - svb.size.x - svb.position.x),
+                                    m_rowStartY + m_rowHeight * 1.0f + 16.0f));
+    target.draw(spdVal);
+
+    // Draw Reset and Testing buttons
+    btnResetProgress.draw(target, theme);
+    btnTestSuite.draw(target, theme);
+    btnBenchmark.draw(target, theme);
+
+    // Status message wrapped inside column below TESTING row
+    std::string statusStr = getStatus();
+    float statusY = m_rowStartY + m_rowHeight * 4.0f + 12.0f;
+    sf::FloatRect statusRect(sf::Vector2f(colX + 24.0f, statusY), sf::Vector2f(colW - 48.0f, 64.0f));
+    UIText::drawWrappedInRect(target, theme.fontMono, statusStr, 12, Theme::TextMuted, statusRect, 4.0f, UIText::ALIGN_LEFT);
 }

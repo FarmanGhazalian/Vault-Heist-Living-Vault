@@ -1,7 +1,8 @@
 #pragma once
 #include "gui/Screen.h"
 #include "gui/UIKit.h"
-#include <vector>
+#include <mutex>
+#include <string>
 
 class GameEngine;
 
@@ -13,22 +14,28 @@ private:
 
     Button btnBack;
     Button btnAudioToggle;
-
-    Button btnSpeed05;
-    Button btnSpeed10;
-    Button btnSpeed15;
-    Button btnSpeed20;
-
     Button btnResetProgress;
-
-    Button btnBenchmark;
     Button btnTestSuite;
+    Button btnBenchmark;
+
+    // Speed slider (0.5x to 2.0x)
+    sf::FloatRect m_sliderTrack;
+    bool m_draggingSlider = false;
+
+    // Layout geometry
+    sf::FloatRect m_columnBounds;
+    float m_rowHeight = 52.0f;
+    float m_rowStartY = 0.0f;
 
     bool m_benchmarkRunning = false;
     bool m_testsRunning = false;
+    std::mutex m_statusMutex;
+    std::string m_testingStatus = "Ready. Run tests or benchmarks to generate reports.";
 
     void updateLayout(float w, float h);
-    void updateSpeedButtons();
+    void setSliderFromMouseX(float mouseX);
+    void setStatus(const std::string& s);
+    std::string getStatus();
 
 public:
     SettingsScreen(GameEngine& gameEngine);

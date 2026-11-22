@@ -23,6 +23,7 @@ protected:
     ILevelLogic* getLevelLogic() override;
     void resetLevel() override;
     void syncWithState() override;
+    NodeTooltipData getNodeTooltipData(TreeNode* node) const override;
 
 private:
     LevelBridge m_bridge;

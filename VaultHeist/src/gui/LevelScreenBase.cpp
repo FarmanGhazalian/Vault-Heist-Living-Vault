@@ -11,24 +11,37 @@ LevelScreenBase::LevelScreenBase(GameEngine& engine, const std::string& actTitle
     : m_engine(engine)
     , m_actTitle(actTitle)
     , m_levelTitle(levelTitle)
-    , m_instructionText("Infiltrate the node structures. Avoid triggering security locks.")
+    , m_instructionText("Infiltrate the room structures. Avoid triggering security locks.")
     , m_currentAlarm(0)
     , m_alarmCap(10)
-    , m_score(0)
+    , m_score(1000)
     , m_currentSteps(0)
     , m_optimalSteps(0)
     , m_penaltyPoints(0)
+    , m_dispScore(1000.0f)
+    , m_dispSteps(0.0f)
+    , m_dispPenalty(0.0f)
+    , m_mistakeFlashTimer(0.0f)
+    , m_progressCurrent(0)
+    , m_progressTotal(0)
+    , m_progressLabel("")
     , m_isPanning(false)
     , m_panStartPixel(0, 0)
     , m_panOriginCenter(0.0f, 0.0f)
     , m_spaceHeld(false)
     , m_zoomLevel(1.0f)
+    , m_pendingAutoFit(false)
     , m_fitBtn("FIT", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(44.0f, 24.0f)), BTN_SECONDARY)
+    , m_sharedHoverNode(nullptr)
+    , m_hoverDelayTimer(0.0f)
+    , m_lastMousePixel(0, 0)
     , m_backBtn("< BACK", sf::FloatRect(sf::Vector2f(20.0f, 12.0f), sf::Vector2f(95.0f, 32.0f)), BTN_BACK)
     , m_hintBtn("HINT", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
     , m_undoBtn("UNDO", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
     , m_replayBtn("REPLAY", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
     , m_resetBtn("RESET", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
+    , m_logScrollOffset(0.0f)
+    , m_logMaxScroll(0.0f)
     , m_rootNode(nullptr)
 {
     sf::Vector2f size = m_engine.getWindowSize();
@@ -45,45 +58,84 @@ void LevelScreenBase::relayout(unsigned int width, unsigned int height)
 
     m_backBtn.bounds = sf::FloatRect(sf::Vector2f(16.0f, 11.0f), sf::Vector2f(90.0f, 32.0f));
 
-    // Right Side Panel: ~27% width (min 280px)
-    float panelW = std::max(280.0f, w * 0.27f);
-    float panelX = w - panelW - 14.0f;
+    // Right Sidebar: ~28% of window (min 320px, max 440px), 12px outer padding
+    float panelW = std::clamp(w * 0.28f, 320.0f, 440.0f);
+    float panelX = w - panelW - 12.0f;
     float panelY = headerH + 10.0f;
-    float panelH = h - panelY - 14.0f;
+    float panelH = h - panelY - 12.0f;
     m_sidePanelBounds = sf::FloatRect(sf::Vector2f(panelX, panelY), sf::Vector2f(panelW, panelH));
 
     // Left Tree Canvas Area
-    float canvasW = panelX - 24.0f;
-    float canvasH = h - headerH - actionBarH - 24.0f;
-    m_canvasBounds = sf::FloatRect(sf::Vector2f(14.0f, headerH + 10.0f), sf::Vector2f(canvasW, canvasH));
+    float canvasW = std::max(100.0f, panelX - 24.0f);
+    float canvasH = std::max(100.0f, h - headerH - actionBarH - 24.0f);
+    m_canvasBounds = sf::FloatRect(sf::Vector2f(12.0f, headerH + 10.0f), sf::Vector2f(canvasW, canvasH));
 
     // Bottom Action Bar
     float barY = m_canvasBounds.position.y + m_canvasBounds.size.y + 6.0f;
-    m_actionBarBounds = sf::FloatRect(sf::Vector2f(14.0f, barY), sf::Vector2f(canvasW, actionBarH));
+    m_actionBarBounds = sf::FloatRect(sf::Vector2f(12.0f, barY), sf::Vector2f(canvasW, actionBarH));
 
     // Position Action Bar Buttons centered horizontally under the canvas
     std::vector<Button*> actionButtons = { &m_hintBtn, &m_undoBtn, &m_replayBtn, &m_resetBtn };
     layoutButtonBar(actionButtons, m_actionBarBounds, 88.0f, 34.0f, 12.0f);
 
     // Setup Canvas sf::View
-    float vx = m_canvasBounds.position.x / w;
-    float vy = m_canvasBounds.position.y / h;
-    float vw = m_canvasBounds.size.x / w;
-    float vh = m_canvasBounds.size.y / h;
+    float vx = m_canvasBounds.position.x / std::max(1.0f, w);
+    float vy = m_canvasBounds.position.y / std::max(1.0f, h);
+    float vw = m_canvasBounds.size.x / std::max(1.0f, w);
+    float vh = m_canvasBounds.size.y / std::max(1.0f, h);
     m_canvasView.setViewport(sf::FloatRect(sf::Vector2f(vx, vy), sf::Vector2f(vw, vh)));
-    m_canvasView.setSize(sf::Vector2f(m_canvasBounds.size.x * m_zoomLevel, m_canvasBounds.size.y * m_zoomLevel));
-    m_canvasView.setCenter(sf::Vector2f(m_canvasBounds.position.x + m_canvasBounds.size.x * 0.5f,
-                                        m_canvasBounds.position.y + m_canvasBounds.size.y * 0.5f));
 
     // FIT button overlay in canvas
     m_fitBtn.bounds = sf::FloatRect(
-        sf::Vector2f(m_canvasBounds.position.x + m_canvasBounds.size.x - 48.0f, m_canvasBounds.position.y + 6.0f),
-        sf::Vector2f(42.0f, 22.0f));
+        sf::Vector2f(m_canvasBounds.position.x + m_canvasBounds.size.x - 52.0f, m_canvasBounds.position.y + 8.0f),
+        sf::Vector2f(44.0f, 24.0f));
 
     if (m_rootNode)
     {
         m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
     }
+    autoFitTree();
+}
+
+void LevelScreenBase::autoFitTree()
+{
+    if (m_canvasBounds.size.x <= 20.0f || m_canvasBounds.size.y <= 20.0f)
+    {
+        m_pendingAutoFit = true;
+        return;
+    }
+    m_pendingAutoFit = false;
+
+    float bottomReserve = getCanvasBottomReserve();
+    float margin = 28.0f;
+    float usableW = std::max(40.0f, m_canvasBounds.size.x - margin * 2.0f);
+    float usableH = std::max(40.0f, m_canvasBounds.size.y - margin * 2.0f - bottomReserve);
+
+    sf::FloatRect treeBox;
+    if (!m_rootNode || !m_treeRenderer.computeTreeBoundingBox(m_rootNode, treeBox))
+    {
+        m_zoomLevel = 1.0f;
+        m_canvasView.setSize(m_canvasBounds.size);
+        m_canvasView.setCenter(sf::Vector2f(
+            m_canvasBounds.position.x + m_canvasBounds.size.x * 0.5f,
+            m_canvasBounds.position.y + m_canvasBounds.size.y * 0.5f));
+        return;
+    }
+
+    float boxW = std::max(1.0f, treeBox.size.x);
+    float boxH = std::max(1.0f, treeBox.size.y);
+
+    // Never zoom in above 1.0 for small trees (fitScale <= 1.0 => m_zoomLevel >= 1.0)
+    float fitScale = std::min(1.0f, std::min(usableW / boxW, usableH / boxH));
+    m_zoomLevel = std::clamp(1.0f / std::max(0.25f, fitScale), 1.0f, 4.0f);
+
+    m_canvasView.setSize(sf::Vector2f(m_canvasBounds.size.x * m_zoomLevel, m_canvasBounds.size.y * m_zoomLevel));
+
+    // Center tree inside the usable region (shifting view center down by half of bottomReserve in world units)
+    sf::Vector2f treeCenter(treeBox.position.x + treeBox.size.x * 0.5f,
+                            treeBox.position.y + treeBox.size.y * 0.5f);
+    float offsetY = (bottomReserve * 0.5f) * m_zoomLevel;
+    m_canvasView.setCenter(sf::Vector2f(treeCenter.x, treeCenter.y + offsetY));
 }
 
 void LevelScreenBase::onResize(unsigned int width, unsigned int height)
@@ -98,13 +150,27 @@ sf::Vector2f LevelScreenBase::canvasToWorld(sf::Vector2i pixelPos) const
 
 void LevelScreenBase::setAlarm(int currentAlarm, int alarmCapacity)
 {
+    if (currentAlarm > m_currentAlarm)
+    {
+        triggerMistakeFlash();
+    }
     m_currentAlarm = currentAlarm;
     m_alarmCap = alarmCapacity > 0 ? alarmCapacity : 10;
 }
 
 void LevelScreenBase::setScore(int score)
 {
-    m_score = score;
+    // Show starting/live standing score (never 0 pts before finishing unless penalty exceeded)
+    ILevelLogic* logic = getLevelLogic();
+    if (logic && !logic->isFinished())
+    {
+        int live = 1000 - (10 * logic->state.alarm) - logic->state.penaltyPoints + logic->state.bonus;
+        m_score = std::max(0, live);
+    }
+    else
+    {
+        m_score = score;
+    }
 }
 
 void LevelScreenBase::setSteps(int currentSteps, int optimalSteps)
@@ -123,13 +189,59 @@ void LevelScreenBase::setInstruction(const std::string& text)
     m_instructionText = text;
 }
 
-void LevelScreenBase::addToLog(const std::string& entry)
+void LevelScreenBase::setMissionChips(const std::vector<std::string>& chips)
 {
-    m_operationLog.push_back(entry);
-    if (m_operationLog.size() > 20)
+    m_missionChips = chips;
+}
+
+void LevelScreenBase::setProgress(int current, int total, const std::string& label)
+{
+    m_progressCurrent = current;
+    m_progressTotal = total;
+    m_progressLabel = label;
+}
+
+void LevelScreenBase::triggerMistakeFlash()
+{
+    m_mistakeFlashTimer = 0.3f;
+}
+
+void LevelScreenBase::addToLog(const std::string& entry, int type, int step)
+{
+    LogEntry item;
+    item.type = type;
+    item.message = entry;
+    item.step = (step >= 0) ? step : m_currentSteps;
+    item.slideTimer = 0.15f;
+
+    // Newest entry on top
+    m_logEntries.insert(m_logEntries.begin(), item);
+    if (m_logEntries.size() > 200)
     {
-        m_operationLog.erase(m_operationLog.begin());
+        m_logEntries.pop_back();
     }
+    m_logScrollOffset = 0.0f;
+}
+
+NodeTooltipData LevelScreenBase::getNodeTooltipData(TreeNode* node) const
+{
+    NodeTooltipData data;
+    if (!node) return data;
+    TreeRenderer::updateNodeMetrics(m_rootNode);
+    data.key = node->val;
+    data.size = node->size;
+    // Act 1 uses edge height (leaf = 0); Acts 2-4 use node height (leaf = 1)
+    if (m_actTitle.find("ACT 1") != std::string::npos)
+    {
+        data.height = (node->height > 0) ? (node->height - 1) : 0;
+    }
+    else
+    {
+        data.height = node->height;
+    }
+    data.index = -1;
+    data.hideHeight = false;
+    return data;
 }
 
 void LevelScreenBase::showResultModal(bool victory, int starCount, int stepCount, int optSteps, int penaltyPoints, int totalScore,
@@ -219,9 +331,12 @@ void LevelScreenBase::layoutButtonBar(const std::vector<Button*>& buttons, const
 
 void LevelScreenBase::onFitClicked()
 {
-    m_zoomLevel = 1.0f;
     m_isPanning = false;
-    relayout(m_engine.window.getSize().x, m_engine.window.getSize().y);
+    if (m_rootNode)
+    {
+        m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+    }
+    autoFitTree();
 }
 
 void LevelScreenBase::onHintClicked()
@@ -237,6 +352,7 @@ void LevelScreenBase::onHintClicked()
         }
         std::string hint = getLevelSpecificHint();
         m_engine.showToast(hint, TOAST_HINT);
+        addToLog(hint, LOG_HINT);
         m_engine.audio.playHint();
     }
     else
@@ -248,13 +364,15 @@ void LevelScreenBase::onHintClicked()
         {
             logic->state.alarm += 2;
             logic->state.checkGameOver();
-            m_currentAlarm = logic->state.alarm;
+            setAlarm(logic->state.alarm, logic->state.alarmCap);
         }
         else
         {
             m_currentAlarm += 2;
+            triggerMistakeFlash();
         }
         m_engine.showToast("Hint already used.", TOAST_ERROR);
+        addToLog("Hint already used (+2 alarm)", LOG_WRONG);
         m_engine.audio.playWrong();
     }
 
@@ -514,10 +632,16 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
         }
     }
 
-    // Mouse Wheel Zoom centered on cursor
+    // Mouse Wheel Zoom centered on cursor (or scroll Operation Log when over log card)
     if (auto* wheel = event.getIf<sf::Event::MouseWheelScrolled>())
     {
         sf::Vector2f mpos(static_cast<float>(wheel->position.x), static_cast<float>(wheel->position.y));
+        if (m_logCardBounds.contains(mpos) && m_logMaxScroll > 0.0f)
+        {
+            m_logScrollOffset = std::clamp(m_logScrollOffset - wheel->delta * 28.0f, 0.0f, m_logMaxScroll);
+            m_eventConsumed = true;
+            return;
+        }
         if (m_canvasBounds.contains(mpos))
         {
             float factor = (wheel->delta > 0) ? (1.0f / 1.15f) : 1.15f;
@@ -549,6 +673,8 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
                 m_isPanning = true;
                 m_panStartPixel = mouseBtn->position;
                 m_panOriginCenter = m_canvasView.getCenter();
+                m_sharedHoverNode = nullptr;
+                m_hoverDelayTimer = 0.0f;
                 m_eventConsumed = true;
                 return;
             }
@@ -564,10 +690,12 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
                 }
                 else
                 {
-                    // Dragging canvas background freely (no clamping)
+                    // Dragging canvas background freely
                     m_isPanning = true;
                     m_panStartPixel = mouseBtn->position;
                     m_panOriginCenter = m_canvasView.getCenter();
+                    m_sharedHoverNode = nullptr;
+                    m_hoverDelayTimer = 0.0f;
                     m_eventConsumed = true;
                     return;
                 }
@@ -575,9 +703,10 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
         }
     }
 
-    // Mouse Move (Pan update and Node hover)
+    // Mouse Move (Pan update and Shared Node Hover)
     if (auto* mouseMove = event.getIf<sf::Event::MouseMoved>())
     {
+        m_lastMousePixel = mouseMove->position;
         sf::Vector2f mpos(static_cast<float>(mouseMove->position.x), static_cast<float>(mouseMove->position.y));
         if (m_isPanning)
         {
@@ -586,6 +715,8 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
             float scaleX = m_canvasView.getSize().x / m_canvasBounds.size.x;
             float scaleY = m_canvasView.getSize().y / m_canvasBounds.size.y;
             m_canvasView.setCenter(m_panOriginCenter + sf::Vector2f(delta.x * scaleX, delta.y * scaleY));
+            m_sharedHoverNode = nullptr;
+            m_hoverDelayTimer = 0.0f;
             m_eventConsumed = true;
             return;
         }
@@ -594,6 +725,17 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
             sf::Vector2f worldPos = canvasToWorld(mouseMove->position);
             TreeNode* hover = m_treeRenderer.getNodeAtPosition(m_rootNode, worldPos);
             m_treeRenderer.setHoveredNode(hover);
+            if (hover != m_sharedHoverNode)
+            {
+                m_sharedHoverNode = hover;
+                m_hoverDelayTimer = 0.0f;
+            }
+        }
+        else
+        {
+            m_sharedHoverNode = nullptr;
+            m_hoverDelayTimer = 0.0f;
+            m_treeRenderer.setHoveredNode(nullptr);
         }
     }
 
@@ -612,13 +754,18 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
 void LevelScreenBase::update(float dt)
 {
     float scaledDt = AnimationController::apply(dt);
+    if (m_pendingAutoFit)
+    {
+        autoFitTree();
+    }
+
     if (m_resultModal.active)
     {
         m_resultModal.update(scaledDt);
         // If a screen change was requested while the modal was active, defer it until now.
         if (m_pendingScreenChange && m_pendingCallback)
         {
-            // Reset flag before invoking to avoid re‑entrancy issues.
+            // Reset flag before invoking to avoid re-entrancy issues.
             m_pendingScreenChange = false;
             auto cb = std::move(m_pendingCallback);
             m_pendingCallback = nullptr;
@@ -627,6 +774,30 @@ void LevelScreenBase::update(float dt)
         return;
     }
     m_treeRenderer.update(scaledDt);
+
+    // Animate telemetry values over ~200ms
+    float tickRate = std::min(1.0f, dt * 12.0f);
+    m_dispScore   += (static_cast<float>(m_score) - m_dispScore) * tickRate;
+    m_dispSteps   += (static_cast<float>(m_currentSteps) - m_dispSteps) * tickRate;
+    m_dispPenalty += (static_cast<float>(m_penaltyPoints) - m_dispPenalty) * tickRate;
+
+    if (m_mistakeFlashTimer > 0.0f)
+    {
+        m_mistakeFlashTimer = std::max(0.0f, m_mistakeFlashTimer - dt);
+    }
+
+    if (m_sharedHoverNode && !m_isPanning)
+    {
+        m_hoverDelayTimer += dt;
+    }
+
+    for (auto& entry : m_logEntries)
+    {
+        if (entry.slideTimer > 0.0f)
+        {
+            entry.slideTimer = std::max(0.0f, entry.slideTimer - dt);
+        }
+    }
 
     // Shared Replay Player Animation Loop
     if (m_isReplaying)
@@ -649,6 +820,38 @@ void LevelScreenBase::update(float dt)
     }
 }
 
+static void drawSidebarCard(sf::RenderTarget& target, const Theme& theme, const sf::FloatRect& bounds,
+                            const std::string& headerLabel, sf::Color borderOverride = sf::Color(55, 75, 105, 160))
+{
+    sf::RectangleShape bg(bounds.size);
+    bg.setPosition(bounds.position);
+    bg.setFillColor(sf::Color(13, 19, 33, 232));
+    bg.setOutlineThickness(1.0f);
+    bg.setOutlineColor(borderOverride);
+    target.draw(bg);
+
+    // 3px cyan accent stripe on left
+    sf::RectangleShape accent(sf::Vector2f(3.0f, bounds.size.y));
+    accent.setPosition(bounds.position);
+    accent.setFillColor(Theme::BorderCyan);
+    target.draw(accent);
+
+    if (!headerLabel.empty())
+    {
+        sf::Text hdr(theme.fontMono, headerLabel, 10);
+        hdr.setFillColor(sf::Color(0, 210, 230, 210));
+        hdr.setStyle(sf::Text::Bold);
+        hdr.setLetterSpacing(1.4f);
+        hdr.setPosition(sf::Vector2f(bounds.position.x + 12.0f, bounds.position.y + 7.0f));
+        target.draw(hdr);
+
+        sf::RectangleShape div(sf::Vector2f(bounds.size.x - 24.0f, 1.0f));
+        div.setPosition(sf::Vector2f(bounds.position.x + 12.0f, bounds.position.y + 23.0f));
+        div.setFillColor(sf::Color(0, 240, 255, 45));
+        target.draw(div);
+    }
+}
+
 void LevelScreenBase::draw(sf::RenderTarget& target)
 {
     const Theme& theme = m_engine.theme;
@@ -659,7 +862,7 @@ void LevelScreenBase::draw(sf::RenderTarget& target)
     sf::RectangleShape hudBar(sf::Vector2f(w, 55.0f));
     hudBar.setFillColor(sf::Color(13, 19, 33, 240));
     hudBar.setOutlineThickness(1.0f);
-    hudBar.setOutlineColor(Theme::BorderCyan);
+    hudBar.setOutlineColor(sf::Color(55, 75, 105, 160));
     target.draw(hudBar);
 
     m_backBtn.draw(target, theme);
@@ -693,117 +896,381 @@ void LevelScreenBase::draw(sf::RenderTarget& target)
     m_fitBtn.draw(target, theme);
 
     // 3. Bottom Action Bar
-    theme.drawPanel(target, m_actionBarBounds, Theme::BorderCyan, 1.0f);
+    theme.drawPanel(target, m_actionBarBounds, sf::Color(55, 75, 105, 160), 1.0f);
     m_hintBtn.draw(target, theme);
     m_undoBtn.draw(target, theme);
     m_replayBtn.draw(target, theme);
     m_resetBtn.draw(target, theme);
 
-    // 4. Right Side Panel (3 Bordered Cards)
+    // 4. Redesigned Right Sidebar
     float px = m_sidePanelBounds.position.x;
     float py = m_sidePanelBounds.position.y;
     float pw = m_sidePanelBounds.size.x;
     float ph = m_sidePanelBounds.size.y;
+    float curY = py;
+    float gap = 10.0f;
+    float pad = 12.0f;
+    float scale = std::clamp(pw / 360.0f, 0.88f, 1.12f);
+    unsigned int bodySz = static_cast<unsigned int>(std::round(12.0f * scale));
 
-    // Card 1: MISSION OBJECTIVE (height ~115px)
-    float c1H = 115.0f;
-    sf::FloatRect card1Bounds(sf::Vector2f(px, py), sf::Vector2f(pw, c1H));
-    theme.drawPanel(target, card1Bounds, Theme::BorderCyan, 1.0f);
-
-    sf::Text objHeader(theme.fontMono, "MISSION OBJECTIVE", 11);
-    objHeader.setFillColor(Theme::BorderCyan);
-    objHeader.setStyle(sf::Text::Bold);
-    objHeader.setPosition(sf::Vector2f(px + 12.0f, py + 10.0f));
-    target.draw(objHeader);
-
-    UIText::drawWrapped(target, theme.fontUI, m_instructionText, 12, Theme::TextPrimary,
-        sf::Vector2f(px + 12.0f, py + 28.0f), pw - 24.0f);
-
-    // Card 2: TELEMETRY & ALARM (height ~140px)
-    float c2Y = py + c1H + 10.0f;
-    float c2H = 140.0f;
-    sf::FloatRect card2Bounds(sf::Vector2f(px, c2Y), sf::Vector2f(pw, c2H));
-    theme.drawPanel(target, card2Bounds, Theme::BorderCyan, 1.0f);
-
-    sf::Text statsHeader(theme.fontMono, "TELEMETRY", 11);
-    statsHeader.setFillColor(Theme::BorderCyan);
-    statsHeader.setStyle(sf::Text::Bold);
-    statsHeader.setPosition(sf::Vector2f(px + 12.0f, c2Y + 10.0f));
-    target.draw(statsHeader);
-
-    std::string sSteps = "STEPS: " + std::to_string(m_currentSteps) + " / OPTIMAL: " + std::to_string(m_optimalSteps);
-    sf::Text txtSteps(theme.fontMono, sSteps, 12);
-    txtSteps.setFillColor(Theme::TextPrimary);
-    txtSteps.setPosition(sf::Vector2f(px + 12.0f, c2Y + 28.0f));
-    target.draw(txtSteps);
-
-    std::string sScore = "SCORE: " + std::to_string(m_score) + " pts  (-" + std::to_string(m_penaltyPoints) + ")";
-    sf::Text txtScore(theme.fontMono, sScore, 12);
-    txtScore.setFillColor(Theme::AccentYellow);
-    txtScore.setPosition(sf::Vector2f(px + 12.0f, c2Y + 48.0f));
-    target.draw(txtScore);
-
-    // Segmented Alarm Bar (10 segments)
-    sf::Text alarmLabel(theme.fontMono, "ALARM STATUS (" + std::to_string(m_currentAlarm) + "/" + std::to_string(m_alarmCap) + "):", 11);
-    alarmLabel.setFillColor(Theme::TextMuted);
-    alarmLabel.setPosition(sf::Vector2f(px + 12.0f, c2Y + 72.0f));
-    target.draw(alarmLabel);
-
-    float segBarW = pw - 24.0f;
-    float segH = 14.0f;
-    int numSegments = 10;
-    float segGap = 3.0f;
-    float segW = (segBarW - (numSegments - 1) * segGap) / static_cast<float>(numSegments);
-    int activeSegs = std::clamp(static_cast<int>(std::round(static_cast<float>(m_currentAlarm) / static_cast<float>(m_alarmCap) * numSegments)), 0, numSegments);
-
-    for (int s = 0; s < numSegments; s++)
+    // Card 1: LEVEL CARD (compact; hidden if window height < 640)
+    if (h >= 640.0f)
     {
-        sf::RectangleShape seg(sf::Vector2f(segW, segH));
-        seg.setPosition(sf::Vector2f(px + 12.0f + s * (segW + segGap), c2Y + 92.0f));
-        if (s < activeSegs)
-        {
-            sf::Color col = (s >= 7) ? Theme::CrimsonAlarm : ((s >= 4) ? Theme::AccentYellow : Theme::SuccessEmerald);
-            seg.setFillColor(col);
-        }
-        else
-        {
-            seg.setFillColor(sf::Color(25, 33, 44, 200));
-        }
-        seg.setOutlineThickness(1.0f);
-        seg.setOutlineColor(Theme::BorderMuted);
-        target.draw(seg);
+        // Parse short act badge e.g. "ACT 3"
+        std::string actPill = m_actTitle;
+        size_t colonPos = actPill.find(':');
+        if (colonPos != std::string::npos) actPill = actPill.substr(0, colonPos);
+
+        float pillW = 64.0f;
+        float textMaxW = pw - pad * 2.0f - pillW - 10.0f;
+        auto titleLines = UIText::wrapText(theme.fontUI, m_levelTitle, 13, textMaxW);
+        float c1H = std::max(44.0f, 18.0f + static_cast<float>(titleLines.size()) * 17.0f);
+
+        drawSidebarCard(target, theme, sf::FloatRect(sf::Vector2f(px, curY), sf::Vector2f(pw, c1H)), "");
+
+        sf::RectangleShape pill(sf::Vector2f(pillW, 22.0f));
+        pill.setPosition(sf::Vector2f(px + pad, curY + (c1H - 22.0f) * 0.5f));
+        pill.setFillColor(sf::Color(0, 240, 255, 28));
+        pill.setOutlineThickness(1.0f);
+        pill.setOutlineColor(Theme::BorderCyan);
+        target.draw(pill);
+
+        sf::Text pillTxt(theme.fontMono, actPill, 10);
+        pillTxt.setFillColor(Theme::BorderCyan);
+        pillTxt.setStyle(sf::Text::Bold);
+        UIText::centerTextInRect(pillTxt, pill.getGlobalBounds());
+        target.draw(pillTxt);
+
+        UIText::drawWrappedInRect(target, theme.fontUI, m_levelTitle, 13, Theme::TextPrimary,
+            sf::FloatRect(sf::Vector2f(px + pad + pillW + 8.0f, curY + 4.0f), sf::Vector2f(textMaxW + 6.0f, c1H - 8.0f)),
+            4.0f, UIText::ALIGN_LEFT);
+
+        curY += c1H + gap;
     }
 
-    // Card 3: OPERATION LOG & CUSTOM LEVEL CONTROLS
-    float c3Y = c2Y + c2H + 10.0f;
-    float c3H = ph - (c3Y - py);
-    sf::FloatRect card3Bounds(sf::Vector2f(px, c3Y), sf::Vector2f(pw, c3H));
-    theme.drawPanel(target, card3Bounds, Theme::BorderCyan, 1.0f);
-
-    sf::Text logHeader(theme.fontMono, "OPERATION LOG", 11);
-    logHeader.setFillColor(Theme::BorderCyan);
-    logHeader.setStyle(sf::Text::Bold);
-    logHeader.setPosition(sf::Vector2f(px + 12.0f, c3Y + 10.0f));
-    target.draw(logHeader);
-
-    // Render log lines or custom level slot
-    float logY = c3Y + 28.0f;
-    int displayCount = std::min(static_cast<int>(m_operationLog.size()), 4);
-    int startIdx = static_cast<int>(m_operationLog.size()) - displayCount;
-    for (int i = 0; i < displayCount; i++)
+    // Card 2: MISSION CARD (objective + chips, dynamically sized)
+    auto objLines = UIText::wrapText(theme.fontUI, m_instructionText, bodySz, pw - pad * 2.0f);
+    float objH = static_cast<float>(objLines.size()) * (static_cast<float>(bodySz) * 1.35f);
+    float chipsH = 0.0f;
+    if (!m_missionChips.empty())
     {
-        sf::Text line(theme.fontMono, "> " + m_operationLog[startIdx + i], 10);
-        line.setFillColor(Theme::TextMuted);
-        line.setPosition(sf::Vector2f(px + 12.0f, logY + i * 15.0f));
-        target.draw(line);
+        float cx = 0.0f;
+        int chipRows = 1;
+        for (const auto& ch : m_missionChips)
+        {
+            sf::Text meas(theme.fontMono, ch, 10);
+            float cw = meas.getLocalBounds().size.x + 18.0f;
+            if (cx > 0.0f && cx + cw > pw - pad * 2.0f)
+            {
+                chipRows++;
+                cx = 0.0f;
+            }
+            cx += cw + 6.0f;
+        }
+        chipsH = static_cast<float>(chipRows) * 26.0f + 4.0f;
+    }
+    float c2H = std::max(72.0f, 30.0f + objH + chipsH + 10.0f);
+    drawSidebarCard(target, theme, sf::FloatRect(sf::Vector2f(px, curY), sf::Vector2f(pw, c2H)), "MISSION");
+
+    float objUsed = UIText::drawWrapped(target, theme.fontUI, m_instructionText, bodySz, Theme::TextPrimary,
+        sf::Vector2f(px + pad, curY + 30.0f), pw - pad * 2.0f);
+
+    if (!m_missionChips.empty())
+    {
+        float chipX = px + pad;
+        float chipY = curY + 30.0f + objUsed + 4.0f;
+        for (const auto& ch : m_missionChips)
+        {
+            sf::Text meas(theme.fontMono, ch, 10);
+            float cw = std::min(pw - pad * 2.0f, meas.getLocalBounds().size.x + 16.0f);
+            if (chipX + cw > px + pw - pad)
+            {
+                chipX = px + pad;
+                chipY += 24.0f;
+            }
+            sf::RectangleShape chipBox(sf::Vector2f(cw, 20.0f));
+            chipBox.setPosition(sf::Vector2f(chipX, chipY));
+            chipBox.setFillColor(sf::Color(0, 240, 255, 22));
+            chipBox.setOutlineThickness(1.0f);
+            chipBox.setOutlineColor(sf::Color(0, 240, 255, 90));
+            target.draw(chipBox);
+
+            meas.setFillColor(Theme::BorderCyan);
+            UIText::centerTextInRect(meas, chipBox.getGlobalBounds());
+            target.draw(meas);
+            chipX += cw + 6.0f;
+        }
+    }
+    curY += c2H + gap;
+
+    // Card 3: TELEMETRY CARD (2x2 stat grid + exact segmented alarm meter)
+    float c3H = 166.0f;
+    sf::Color telBorder = (m_mistakeFlashTimer > 0.0f) ? Theme::CrimsonAlarm : sf::Color(55, 75, 105, 160);
+    drawSidebarCard(target, theme, sf::FloatRect(sf::Vector2f(px, curY), sf::Vector2f(pw, c3H)), "TELEMETRY", telBorder);
+
+    float tileW = (pw - pad * 2.0f - 8.0f) * 0.5f;
+    float tileH = 40.0f;
+    float gridY = curY + 30.0f;
+
+    auto drawStatTile = [&](int col, int row, const std::string& label, const std::string& val, sf::Color valCol, const std::string& sub = "") {
+        float tx = px + pad + col * (tileW + 8.0f);
+        float ty = gridY + row * (tileH + 6.0f);
+        sf::RectangleShape tile(sf::Vector2f(tileW, tileH));
+        tile.setPosition(sf::Vector2f(tx, ty));
+        tile.setFillColor(sf::Color(18, 26, 43, 210));
+        tile.setOutlineThickness(1.0f);
+        tile.setOutlineColor(sf::Color(45, 62, 85, 140));
+        target.draw(tile);
+
+        sf::Text lTxt(theme.fontMono, label, 9);
+        lTxt.setFillColor(Theme::TextMuted);
+        lTxt.setPosition(sf::Vector2f(tx + 8.0f, ty + 4.0f));
+        target.draw(lTxt);
+
+        sf::Text vTxt(theme.fontMono, val, 14);
+        vTxt.setFillColor(valCol);
+        vTxt.setStyle(sf::Text::Bold);
+        vTxt.setPosition(sf::Vector2f(tx + 8.0f, ty + 16.0f));
+        target.draw(vTxt);
+
+        if (!sub.empty())
+        {
+            sf::Text sTxt(theme.fontMono, sub, 9);
+            sTxt.setFillColor(Theme::TextMuted);
+            sf::FloatRect sb = sTxt.getLocalBounds();
+            sTxt.setPosition(sf::Vector2f(tx + tileW - sb.size.x - sb.position.x - 8.0f, ty + 21.0f));
+            target.draw(sTxt);
+        }
+    };
+
+    int dispStepsInt   = static_cast<int>(std::round(m_dispSteps));
+    int dispScoreInt   = static_cast<int>(std::round(m_dispScore));
+    int dispPenaltyInt = static_cast<int>(std::round(m_dispPenalty));
+
+    drawStatTile(0, 0, "STEPS",   std::to_string(dispStepsInt), Theme::TextPrimary, "of " + std::to_string(m_optimalSteps) + " opt");
+    drawStatTile(1, 0, "SCORE",   std::to_string(dispScoreInt), Theme::BorderCyan);
+    drawStatTile(0, 1, "PENALTY", std::to_string(dispPenaltyInt), (m_penaltyPoints > 0) ? Theme::CrimsonAlarm : Theme::TextMuted);
+    drawStatTile(1, 1, "HINT",    m_hintUsed ? "Used" : "Available", m_hintUsed ? Theme::AccentYellow : Theme::SuccessEmerald);
+
+    // Alarm Meter
+    float alarmY = gridY + tileH * 2.0f + 16.0f;
+    sf::Text aLbl(theme.fontMono, "ALARM", 10);
+    aLbl.setFillColor(Theme::TextMuted);
+    aLbl.setStyle(sf::Text::Bold);
+    aLbl.setPosition(sf::Vector2f(px + pad, alarmY));
+    target.draw(aLbl);
+
+    std::string aValStr = std::to_string(m_currentAlarm) + " / " + std::to_string(m_alarmCap);
+    sf::Text aVal(theme.fontMono, aValStr, 10);
+    float alarmRatio = (m_alarmCap > 0) ? (static_cast<float>(m_currentAlarm) / static_cast<float>(m_alarmCap)) : 0.0f;
+    sf::Color alarmCol = (alarmRatio > 0.8f) ? Theme::CrimsonAlarm : ((alarmRatio >= 0.5f) ? Theme::AccentYellow : Theme::BorderCyan);
+    aVal.setFillColor(alarmCol);
+    aVal.setStyle(sf::Text::Bold);
+    sf::FloatRect avb = aVal.getLocalBounds();
+    aVal.setPosition(sf::Vector2f(px + pw - pad - avb.size.x - avb.position.x, alarmY));
+    target.draw(aVal);
+
+    float barX = px + pad;
+    float barY = alarmY + 16.0f;
+    float barW = pw - pad * 2.0f;
+    float barH = 12.0f;
+
+    if (m_alarmCap > 24)
+    {
+        sf::RectangleShape track(sf::Vector2f(barW, barH));
+        track.setPosition(sf::Vector2f(barX, barY));
+        track.setFillColor(sf::Color(22, 30, 46, 220));
+        track.setOutlineThickness(1.0f);
+        track.setOutlineColor(Theme::BorderMuted);
+        target.draw(track);
+
+        float fillW = std::clamp(alarmRatio, 0.0f, 1.0f) * barW;
+        if (fillW > 0.0f)
+        {
+            sf::RectangleShape fill(sf::Vector2f(fillW, barH));
+            fill.setPosition(sf::Vector2f(barX, barY));
+            fill.setFillColor(alarmCol);
+            target.draw(fill);
+        }
+    }
+    else
+    {
+        int numSegs = std::max(1, m_alarmCap);
+        float segGap = 3.0f;
+        float segW = (barW - (numSegs - 1) * segGap) / static_cast<float>(numSegs);
+        int filledSegs = std::clamp(m_currentAlarm, 0, numSegs);
+        for (int s = 0; s < numSegs; ++s)
+        {
+            sf::FloatRect segRect(sf::Vector2f(barX + s * (segW + segGap), barY), sf::Vector2f(segW, barH));
+            if (s < filledSegs)
+            {
+                if (s == filledSegs - 1)
+                {
+                    theme.drawGlowOutline(target, segRect, alarmCol, 0.7f);
+                }
+                sf::RectangleShape seg(segRect.size);
+                seg.setPosition(segRect.position);
+                seg.setFillColor(alarmCol);
+                target.draw(seg);
+            }
+            else
+            {
+                sf::RectangleShape seg(segRect.size);
+                seg.setPosition(segRect.position);
+                seg.setFillColor(sf::Color(22, 30, 46, 220));
+                seg.setOutlineThickness(1.0f);
+                seg.setOutlineColor(sf::Color(45, 62, 85, 140));
+                target.draw(seg);
+            }
+        }
     }
 
-    // Slot for custom derived level panels inside Card 3
-    float customSlotY = logY + displayCount * 15.0f + 6.0f;
-    sf::FloatRect customSlot(sf::Vector2f(px + 10.0f, customSlotY), sf::Vector2f(pw - 20.0f, c3H - (customSlotY - c3Y) - 6.0f));
-    onDrawSidePanel(target, customSlot);
+    sf::Text lockCap(theme.fontMono, "Lockdown at " + std::to_string(m_alarmCap), 9);
+    lockCap.setFillColor(Theme::TextMuted);
+    lockCap.setPosition(sf::Vector2f(barX, barY + barH + 4.0f));
+    target.draw(lockCap);
 
-    // 5. Result Modal (top layer)
+    curY += c3H + gap;
+
+    // Card 4: PROGRESS CARD (only when level reports progress and height allows)
+    if (m_progressTotal > 0 && h >= 600.0f)
+    {
+        float c4H = 54.0f;
+        drawSidebarCard(target, theme, sf::FloatRect(sf::Vector2f(px, curY), sf::Vector2f(pw, c4H)), "");
+
+        sf::Text pLbl(theme.fontMono, m_progressLabel, 11);
+        pLbl.setFillColor(Theme::TextPrimary);
+        pLbl.setPosition(sf::Vector2f(px + pad, curY + 8.0f));
+        target.draw(pLbl);
+
+        float pBarW = pw - pad * 2.0f;
+        sf::RectangleShape pTrack(sf::Vector2f(pBarW, 8.0f));
+        pTrack.setPosition(sf::Vector2f(px + pad, curY + 32.0f));
+        pTrack.setFillColor(sf::Color(22, 30, 46, 220));
+        target.draw(pTrack);
+
+        float frac = std::clamp(static_cast<float>(m_progressCurrent) / static_cast<float>(m_progressTotal), 0.0f, 1.0f);
+        if (frac > 0.0f)
+        {
+            sf::RectangleShape pFill(sf::Vector2f(pBarW * frac, 8.0f));
+            pFill.setPosition(sf::Vector2f(px + pad, curY + 32.0f));
+            pFill.setFillColor(Theme::SuccessEmerald);
+            target.draw(pFill);
+        }
+        curY += c4H + gap;
+    }
+
+    // Reserve space for custom level panels at bottom if derived screen uses it
+    float remH = (py + ph) - curY;
+    float customH = std::min(std::max(0.0f, remH * 0.48f), 190.0f);
+    float logH = std::max(72.0f, remH - customH - gap);
+
+    // Card 5: OPERATION LOG CARD (fills remaining height above custom controls)
+    m_logCardBounds = sf::FloatRect(sf::Vector2f(px, curY), sf::Vector2f(pw, logH));
+    drawSidebarCard(target, theme, m_logCardBounds, "OPERATION LOG");
+
+    float logContentTop = curY + 28.0f;
+    float logContentH = std::max(10.0f, logH - 36.0f);
+    float rowTextMaxW = pw - pad * 2.0f - 58.0f;
+
+    if (m_logEntries.empty())
+    {
+        m_logMaxScroll = 0.0f;
+        UIText::drawWrappedInRect(target, theme.fontUI, "No actions yet. Your moves will appear here.", 11,
+            Theme::TextMuted, sf::FloatRect(sf::Vector2f(px + pad, logContentTop + 4.0f), sf::Vector2f(pw - pad * 2.0f, logContentH)),
+            4.0f, UIText::ALIGN_CENTER);
+    }
+    else
+    {
+        float totalContentH = 0.0f;
+        std::vector<float> rowHeights;
+        rowHeights.reserve(m_logEntries.size());
+        for (const auto& entry : m_logEntries)
+        {
+            auto lines = UIText::wrapText(theme.fontUI, entry.message, 11, rowTextMaxW);
+            float rh = std::max(22.0f, static_cast<float>(lines.size()) * 15.0f + 8.0f);
+            rowHeights.push_back(rh);
+            totalContentH += rh;
+        }
+        m_logMaxScroll = std::max(0.0f, totalContentH - logContentH);
+        m_logScrollOffset = std::clamp(m_logScrollOffset, 0.0f, m_logMaxScroll);
+
+        // Clip log rows cleanly to card viewport
+        sf::View logView(sf::FloatRect(sf::Vector2f(px + 3.0f, logContentTop + m_logScrollOffset),
+                                       sf::Vector2f(pw - 6.0f, logContentH)));
+        logView.setViewport(sf::FloatRect(
+            sf::Vector2f((px + 3.0f) / w, logContentTop / h),
+            sf::Vector2f((pw - 6.0f) / w, logContentH / h)));
+        target.setView(logView);
+
+        float ry = logContentTop;
+        for (size_t i = 0; i < m_logEntries.size(); ++i)
+        {
+            const auto& entry = m_logEntries[i];
+            float rh = rowHeights[i];
+            float slideX = (entry.slideTimer > 0.0f) ? (entry.slideTimer / 0.15f) * 20.0f : 0.0f;
+
+            if (i % 2 == 1)
+            {
+                sf::RectangleShape rowBg(sf::Vector2f(pw - 12.0f, rh));
+                rowBg.setPosition(sf::Vector2f(px + 6.0f, ry));
+                rowBg.setFillColor(sf::Color(255, 255, 255, 8));
+                target.draw(rowBg);
+            }
+
+            sf::Color dotCol = Theme::BorderCyan;
+            std::string icon = "*";
+            if (entry.type == LOG_CORRECT) { dotCol = Theme::SuccessEmerald; icon = "+"; }
+            else if (entry.type == LOG_WRONG) { dotCol = Theme::CrimsonAlarm; icon = "x"; }
+            else if (entry.type == LOG_HINT) { dotCol = Theme::AccentYellow; icon = "?"; }
+
+            sf::CircleShape dot(4.0f);
+            dot.setPosition(sf::Vector2f(px + pad + slideX, ry + 7.0f));
+            dot.setFillColor(dotCol);
+            target.draw(dot);
+
+            UIText::drawWrapped(target, theme.fontUI, entry.message, 11, Theme::TextPrimary,
+                sf::Vector2f(px + pad + 14.0f + slideX, ry + 3.0f), rowTextMaxW);
+
+            sf::Text stepTxt(theme.fontMono, "S" + std::to_string(entry.step), 10);
+            stepTxt.setFillColor(Theme::TextMuted);
+            sf::FloatRect stb = stepTxt.getLocalBounds();
+            stepTxt.setPosition(sf::Vector2f(px + pw - pad - 8.0f - stb.size.x - stb.position.x, ry + 4.0f));
+            target.draw(stepTxt);
+
+            ry += rh;
+        }
+        target.setView(target.getDefaultView());
+
+        // Thin scrollbar when overflowing
+        if (m_logMaxScroll > 0.0f)
+        {
+            float sbH = std::max(18.0f, (logContentH / totalContentH) * logContentH);
+            float sbY = logContentTop + (m_logScrollOffset / m_logMaxScroll) * (logContentH - sbH);
+            sf::RectangleShape sb(sf::Vector2f(3.0f, sbH));
+            sb.setPosition(sf::Vector2f(px + pw - 6.0f, sbY));
+            sb.setFillColor(sf::Color(0, 240, 255, 130));
+            target.draw(sb);
+        }
+    }
+
+    // Derived level custom side panel area (below log)
+    if (customH > 10.0f)
+    {
+        sf::FloatRect customSlot(sf::Vector2f(px + 8.0f, curY + logH + gap), sf::Vector2f(pw - 16.0f, customH));
+        onDrawSidePanel(target, customSlot);
+    }
+
+    // 5. Window-Space Shared Hover Tooltip (after 120ms delay, hidden during pan/modal)
+    if (m_sharedHoverNode && !m_isPanning && m_hoverDelayTimer >= 0.12f && !m_resultModal.active)
+    {
+        NodeTooltipData tip = getNodeTooltipData(m_sharedHoverNode);
+        TreeRenderer::drawTooltipAtCursor(target, theme, tip,
+            sf::Vector2f(static_cast<float>(m_lastMousePixel.x), static_cast<float>(m_lastMousePixel.y)),
+            sf::Vector2f(w, h));
+    }
+
+    // 6. Result Modal (top layer)
     if (m_resultModal.active)
     {
         m_resultModal.draw(target, theme, sf::Vector2f(w, h));

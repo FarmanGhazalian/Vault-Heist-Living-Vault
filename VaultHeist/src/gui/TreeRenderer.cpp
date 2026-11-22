@@ -100,71 +100,137 @@ void TreeRenderer::computeLayout(TreeNode* root, sf::FloatRect canvasBounds)
     assignPositions(root, rootX, rootY, canvasBounds.size.x);
 }
 
+static void collectBounds(TreeNode* node, float r, float& minX, float& minY, float& maxX, float& maxY)
+{
+    if (!node) return;
+    minX = std::min(minX, node->position.x - r);
+    minY = std::min(minY, node->position.y - r);
+    maxX = std::max(maxX, node->position.x + r);
+    maxY = std::max(maxY, node->position.y + r);
+    collectBounds(node->left, r, minX, minY, maxX, maxY);
+    collectBounds(node->right, r, minX, minY, maxX, maxY);
+}
+
+bool TreeRenderer::computeTreeBoundingBox(TreeNode* root, sf::FloatRect& outBounds) const
+{
+    if (!root) return false;
+    float minX = 1e9f, minY = 1e9f, maxX = -1e9f, maxY = -1e9f;
+    collectBounds(root, m_nodeRadius, minX, minY, maxX, maxY);
+    outBounds = sf::FloatRect(sf::Vector2f(minX, minY), sf::Vector2f(maxX - minX, maxY - minY));
+    return true;
+}
+
 int TreeRenderer::getTooltipHeight(const TreeNode* node)
 {
     if (!node) return 0;
-    // In backend / AVL spec, leaf height is 1.
-    // In tooltip only, leaf shows 0.
-    // So tooltip height = stored height minus 1 (clamped to 0).
     return (node->height > 0) ? (node->height - 1) : 0;
+}
+
+void TreeRenderer::drawTooltipAtCursor(sf::RenderTarget& target, const Theme& theme,
+                                       const NodeTooltipData& data,
+                                       sf::Vector2f cursorPos, sf::Vector2f windowSize)
+{
+    int rows = (data.index >= 0) ? 4 : 3;
+    float rowH = 20.0f;
+    float padX = 12.0f;
+    float padY = 10.0f;
+    float boxW = 166.0f;
+    float boxH = padY * 2.0f + rows * rowH;
+
+    // 16px offset from cursor, flipping to opposite side near window edges
+    sf::Vector2f pos = cursorPos + sf::Vector2f(16.0f, 16.0f);
+    if (pos.x + boxW > windowSize.x - 10.0f)
+        pos.x = cursorPos.x - boxW - 16.0f;
+    if (pos.y + boxH > windowSize.y - 10.0f)
+        pos.y = cursorPos.y - boxH - 16.0f;
+    pos.x = std::clamp(pos.x, 10.0f, std::max(10.0f, windowSize.x - boxW - 10.0f));
+    pos.y = std::clamp(pos.y, 10.0f, std::max(10.0f, windowSize.y - boxH - 10.0f));
+
+    // Dark glass card matching sidebar style: dim border + 3px cyan left accent
+    sf::RectangleShape card(sf::Vector2f(boxW, boxH));
+    card.setPosition(pos);
+    card.setFillColor(sf::Color(13, 19, 33, 242));
+    card.setOutlineThickness(1.0f);
+    card.setOutlineColor(sf::Color(55, 75, 105, 190));
+    target.draw(card);
+
+    sf::RectangleShape accent(sf::Vector2f(3.0f, boxH));
+    accent.setPosition(pos);
+    accent.setFillColor(Theme::BorderCyan);
+    target.draw(accent);
+
+    auto drawRow = [&](int rowIdx, const std::string& label, const std::string& val, sf::Color valColor, bool drawLock) {
+        float ry = pos.y + padY + rowIdx * rowH;
+        sf::Text lbl(theme.fontMono, label, 11);
+        lbl.setFillColor(Theme::TextMuted);
+        lbl.setPosition(sf::Vector2f(pos.x + padX + 2.0f, ry));
+        target.draw(lbl);
+
+        float valRightX = pos.x + boxW - padX;
+        if (drawLock)
+        {
+            sf::Text vTxt(theme.fontMono, "LOCKED", 11);
+            vTxt.setFillColor(Theme::AccentYellow);
+            vTxt.setStyle(sf::Text::Bold);
+            sf::FloatRect vb = vTxt.getLocalBounds();
+            float vx = valRightX - vb.size.x - vb.position.x;
+            vTxt.setPosition(sf::Vector2f(std::round(vx), ry));
+            target.draw(vTxt);
+
+            // Small vector padlock icon to the left of LOCKED
+            float lx = vx - 14.0f;
+            float ly = ry + 3.0f;
+            sf::RectangleShape shackle(sf::Vector2f(6.0f, 5.0f));
+            shackle.setPosition(sf::Vector2f(lx + 1.5f, ly));
+            shackle.setFillColor(sf::Color::Transparent);
+            shackle.setOutlineThickness(1.3f);
+            shackle.setOutlineColor(Theme::AccentYellow);
+            target.draw(shackle);
+
+            sf::RectangleShape body(sf::Vector2f(9.0f, 6.5f));
+            body.setPosition(sf::Vector2f(lx, ly + 4.5f));
+            body.setFillColor(Theme::AccentYellow);
+            target.draw(body);
+        }
+        else
+        {
+            sf::Text vTxt(theme.fontMono, val, 11);
+            vTxt.setFillColor(valColor);
+            vTxt.setStyle(sf::Text::Bold);
+            sf::FloatRect vb = vTxt.getLocalBounds();
+            vTxt.setPosition(sf::Vector2f(std::round(valRightX - vb.size.x - vb.position.x), ry));
+            target.draw(vTxt);
+        }
+    };
+
+    drawRow(0, "KEY",    std::to_string(data.key),    Theme::TextPrimary, false);
+    drawRow(1, "HEIGHT", data.hideHeight ? "LOCKED" : std::to_string(data.height), Theme::BorderCyan, data.hideHeight);
+    drawRow(2, "SIZE",   std::to_string(data.size),   Theme::TextPrimary, false);
+    if (data.index >= 0)
+    {
+        drawRow(3, "INDEX", std::to_string(data.index), Theme::BorderCyan, false);
+    }
 }
 
 void TreeRenderer::drawNodeTooltip(sf::RenderTarget& target, const Theme& theme, TreeNode* root, TreeNode* hoverNode, bool hideHeight)
 {
     if (!hoverNode) return;
+    (void)root;
 
-    // Balance factor stays height(left) - height(right) using stored values, unchanged.
-    int leftH = (hoverNode->left) ? hoverNode->left->height : 0;
-    int rightH = (hoverNode->right) ? hoverNode->right->height : 0;
-    int bf = leftH - rightH;
+    NodeTooltipData data;
+    data.key = hoverNode->val;
+    data.height = getTooltipHeight(hoverNode);
+    data.size = hoverNode->size;
+    data.index = -1;
+    data.hideHeight = hideHeight;
 
-    std::string info;
-    if (hideHeight)
-    {
-        info = "KEY: " + std::to_string(hoverNode->val) + "\n" +
-               "BALANCE: " + std::to_string(bf);
-    }
-    else
-    {
-        info = "KEY: " + std::to_string(hoverNode->val) + "\n" +
-               "HEIGHT: " + std::to_string(getTooltipHeight(hoverNode)) + "\n" +
-               "BALANCE: " + std::to_string(bf);
-    }
-
-    sf::Vector2f pos = hoverNode->position + sf::Vector2f(Theme::NodeRadius + 14.0f, -Theme::NodeRadius - 10.0f);
-    float boxW = 130.0f;
-    float boxH = hideHeight ? 48.0f : 64.0f;
-
-    // Keep tooltip inside the current view (works correctly after pan/zoom)
-    const sf::View& curView = target.getView();
-    sf::Vector2f viewCenter = curView.getCenter();
-    sf::Vector2f viewSize = curView.getSize();
-    float viewLeft = viewCenter.x - viewSize.x * 0.5f;
-    float viewTop = viewCenter.y - viewSize.y * 0.5f;
-    float viewRight = viewCenter.x + viewSize.x * 0.5f;
-    float viewBottom = viewCenter.y + viewSize.y * 0.5f;
-
-    if (pos.x + boxW > viewRight - 10.0f)
-    {
-        pos.x = hoverNode->position.x - boxW - Theme::NodeRadius - 14.0f;
-    }
-    if (pos.y + boxH > viewBottom - 10.0f)
-    {
-        pos.y = viewBottom - boxH - 10.0f;
-    }
-    if (pos.y < viewTop + 10.0f) pos.y = viewTop + 10.0f;
-
-    sf::RectangleShape box(sf::Vector2f(boxW, boxH));
-    box.setPosition(pos);
-    box.setFillColor(sf::Color(17, 24, 39, 245));
-    box.setOutlineThickness(1.5f);
-    box.setOutlineColor(Theme::BorderCyan);
-    target.draw(box);
-
-    sf::Text tipText(theme.fontMono, info, 11);
-    tipText.setFillColor(Theme::TextPrimary);
-    tipText.setPosition(pos + sf::Vector2f(10.0f, 8.0f));
-    target.draw(tipText);
+    // Map hoverNode world position into target pixel coordinates
+    sf::Vector2i px = target.mapCoordsToPixel(hoverNode->position, target.getView());
+    sf::View prev = target.getView();
+    target.setView(target.getDefaultView());
+    sf::Vector2f winSize(static_cast<float>(target.getSize().x), static_cast<float>(target.getSize().y));
+    drawTooltipAtCursor(target, theme, data, sf::Vector2f(static_cast<float>(px.x), static_cast<float>(px.y)), winSize);
+    target.setView(prev);
 }
 
 TreeNode* TreeRenderer::getNodeAtPosition(TreeNode* root, sf::Vector2f mousePos)

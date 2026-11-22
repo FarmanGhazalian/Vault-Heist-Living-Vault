@@ -60,6 +60,7 @@ void Act3Level1Screen::resetLevel()
 
         if (m_rootNode)
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
     }
 }
 
@@ -238,7 +239,6 @@ void Act3Level1Screen::onCustomDraw(sf::RenderTarget& target)
 
     if (m_rootNode)
     {
-        TreeRenderer::drawNodeTooltip(target, m_engine.theme, m_rootNode, nullptr);
     }
 }
 

@@ -45,6 +45,7 @@ void Act2Level2Screen::resetLevel()
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
         computeVacantSlots();
     }
@@ -225,6 +226,7 @@ void Act2Level2Screen::handleEvent(const sf::Event& event)
                         if (m_rootNode)
                         {
                             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
                         }
 
                         // Start next key insertion
@@ -387,7 +389,6 @@ void Act2Level2Screen::onCustomDraw(sf::RenderTarget& target)
     }
 
     // Tooltip according to Rule 7
-    TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
 }
 
 void Act2Level2Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::FloatRect& panelBounds)

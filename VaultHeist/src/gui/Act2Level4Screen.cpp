@@ -39,11 +39,12 @@ void Act2Level4Screen::resetLevel()
         m_lo = m_logic.getLo();
         m_hi = m_logic.getHi();
 
-        setInstruction("Collect all rooms with keys in the range [" + std::to_string(m_lo) + ", " + std::to_string(m_hi) + "] in any order.");
+        setInstruction("Collect all rooms with keys in the range " + std::to_string(m_lo) + " to " + std::to_string(m_hi) + " in any order.");
         syncWithState();
         if (m_rootNode)
         {
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
+        autoFitTree();
         }
     }
 }
@@ -262,7 +263,7 @@ void Act2Level4Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(banner);
 
         int visitedCount = m_logic.getVisitedByPruningCount();
-        std::string infoStr = "PRUNING ANALYSIS: Visited " + std::to_string(visitedCount) + " rooms.\nSubtrees outside [" + std::to_string(m_lo) + ".." + std::to_string(m_hi) + "] skipped!";
+        std::string infoStr = "PRUNING ANALYSIS: Visited " + std::to_string(visitedCount) + " rooms.\nSubtrees outside " + std::to_string(m_lo) + " to " + std::to_string(m_hi) + " skipped.";
         sf::Text txt(theme.fontMono, infoStr, 12);
         txt.setFillColor(Theme::AccentYellow);
         txt.setPosition(sf::Vector2f(cx + 20.0f, cy + 14.0f));
@@ -275,7 +276,6 @@ void Act2Level4Screen::onCustomDraw(sf::RenderTarget& target)
     // Tooltip according to Rule 7
     if (!m_showPruningView)
     {
-        TreeRenderer::drawNodeTooltip(target, theme, m_rootNode, m_hoverNode, false);
     }
 }
 
@@ -300,7 +300,7 @@ void Act2Level4Screen::onDrawSidePanel(sf::RenderTarget& target, const sf::Float
     card.setOutlineColor(Theme::BorderCyan);
     target.draw(card);
 
-    std::string sRange = "TARGET RANGE:\n[ " + std::to_string(m_lo) + "  <--->  " + std::to_string(m_hi) + " ]";
+    std::string sRange = "TARGET RANGE:\n" + std::to_string(m_lo) + " to " + std::to_string(m_hi);
     sf::Text tRange(theme.fontMono, sRange, 13);
     tRange.setFillColor(Theme::AccentYellow);
     tRange.setStyle(sf::Text::Bold);
