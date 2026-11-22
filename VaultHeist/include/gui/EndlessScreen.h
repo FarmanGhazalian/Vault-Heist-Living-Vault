@@ -86,8 +86,12 @@ private:
 
     // HUD & Action buttons
     Button btnBack;
+    Button btnSaveExit;
+    Button btnResumeEndless;
     Button btnHint;
     Button btnUndo;
+
+    void tryResumeEndless();
     Button btnRotateLeft;
     Button btnRotateRight;
     Button btnExtractMax;

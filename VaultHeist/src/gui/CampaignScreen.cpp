@@ -22,8 +22,14 @@
 #include <cmath>
 
 CampaignScreen::CampaignScreen(GameEngine& gameEngine)
+	: CampaignScreen(gameEngine, 0)
+{
+}
+
+CampaignScreen::CampaignScreen(GameEngine& gameEngine, int initialAct)
 	: engine(gameEngine), windowSize(gameEngine.getWindowSize()),
-	  currentView(VIEW_ACTS), selectedAct(1)
+	  currentView((initialAct >= 1 && initialAct <= 4) ? VIEW_LEVELS : VIEW_ACTS),
+	  selectedAct((initialAct >= 1 && initialAct <= 4) ? initialAct : 1)
 {
 	SaveSystem::load();
 	setupData();
@@ -72,7 +78,9 @@ void CampaignScreen::updateLayout(float w, float h)
 {
 	windowSize = sf::Vector2f(w, h);
 
-	btnBack = Button("< BACK", sf::FloatRect(sf::Vector2f(24.0f, 24.0f), sf::Vector2f(100.0f, 36.0f)), BTN_BACK);
+	btnBack = Button("< BACK", sf::FloatRect(sf::Vector2f(16.0f, 11.0f), sf::Vector2f(90.0f, 32.0f)), BTN_BACK);
+	btnSave = Button("SAVE", sf::FloatRect(sf::Vector2f(w - 208.0f, 11.0f), sf::Vector2f(90.0f, 32.0f)), BTN_PRIMARY);
+	btnLoad = Button("LOAD", sf::FloatRect(sf::Vector2f(w - 108.0f, 11.0f), sf::Vector2f(90.0f, 32.0f)), BTN_SECONDARY);
 
 	// Layout 4 Act Cards
 	actButtons.clear();
@@ -125,6 +133,46 @@ void CampaignScreen::handleEvent(const sf::Event& event)
 	}
 
 	btnBack.handleEvent(event);
+	btnSave.handleEvent(event);
+	btnLoad.handleEvent(event);
+
+	if (btnSave.isClicked())
+	{
+		btnSave.resetClick();
+		engine.audio.playClick();
+		if (SaveSystem::save())
+			engine.showToast("Progress saved", TOAST_CORRECT);
+		else
+			engine.showToast("Failed to save progress.", TOAST_ERROR);
+		return;
+	}
+
+	if (btnLoad.isClicked())
+	{
+		btnLoad.resetClick();
+		engine.audio.playClick();
+		if (!SaveSystem::hasSaveFile())
+		{
+			engine.showToast("No saved game found", TOAST_INFO);
+			return;
+		}
+		engine.showConfirmModal("LOAD PROGRESS",
+			"Load saved progress? Unsaved changes will be lost.",
+			[this]() {
+				if (SaveSystem::loadFromDisk())
+				{
+					setupData();
+					updateLayout(windowSize.x, windowSize.y);
+					engine.showToast("Progress loaded", TOAST_CORRECT);
+				}
+				else
+				{
+					engine.showToast("Saved file is corrupt or invalid.", TOAST_ERROR);
+				}
+			},
+			nullptr);
+		return;
+	}
 
 	if (btnBack.isClicked())
 	{
@@ -283,6 +331,8 @@ void CampaignScreen::update(float dt)
 void CampaignScreen::draw(sf::RenderTarget& target)
 {
 	btnBack.draw(target, engine.theme);
+	btnSave.draw(target, engine.theme);
+	btnLoad.draw(target, engine.theme);
 	float cx = windowSize.x * 0.5f;
 
 	if (currentView == VIEW_ACTS)

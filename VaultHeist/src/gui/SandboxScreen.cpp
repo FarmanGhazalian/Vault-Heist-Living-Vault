@@ -1,6 +1,8 @@
 #include "gui/SandboxScreen.h"
 #include "gui/MainMenuScreen.h"
 #include "gui/GameEngine.h"
+#include "backend/SaveSystem.h"
+#include <fstream>
 #include <cmath>
 #include <algorithm>
 #include <random>
@@ -37,6 +39,8 @@ SandboxScreen::SandboxScreen(GameEngine& gameEngine)
       btnModeHeap("MAX-HEAP", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(95.0f, 30.0f)), BTN_SECONDARY),
       btnRandom("RANDOM", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 30.0f)), BTN_SECONDARY),
       btnClear("CLEAR", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(70.0f, 30.0f)), BTN_DANGER),
+      btnSaveTree("SAVE TREE", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(88.0f, 30.0f)), BTN_SECONDARY),
+      btnLoadTree("LOAD TREE", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(88.0f, 30.0f)), BTN_SECONDARY),
       btnAutoBalance("AUTO-BALANCE: ON", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(150.0f, 30.0f)), BTN_PRIMARY),
       btnInsert("INSERT", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(75.0f, 32.0f)), BTN_PRIMARY),
       btnDelete("DELETE", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(75.0f, 32.0f)), BTN_SECONDARY),
@@ -103,6 +107,11 @@ void SandboxScreen::updateLayout(float w, float h)
 
     // Top Header Switcher (Centered row)
     std::vector<Button*> switchers = { &btnModeBT, &btnModeBST, &btnModeAVL, &btnModeHeap, &btnRandom, &btnClear };
+    if (m_mode != SB_HEAP)
+    {
+        switchers.push_back(&btnSaveTree);
+        switchers.push_back(&btnLoadTree);
+    }
     if (m_mode == SB_AVL) switchers.push_back(&btnAutoBalance);
 
     float swTotalW = 0.0f;
@@ -714,6 +723,11 @@ void SandboxScreen::handleEvent(const sf::Event& event)
     btnModeHeap.handleEvent(event);
     btnRandom.handleEvent(event);
     btnClear.handleEvent(event);
+    if (m_mode != SB_HEAP)
+    {
+        btnSaveTree.handleEvent(event);
+        btnLoadTree.handleEvent(event);
+    }
     if (m_mode == SB_AVL) btnAutoBalance.handleEvent(event);
 
     btnInsert.handleEvent(event);
@@ -804,6 +818,70 @@ void SandboxScreen::handleEvent(const sf::Event& event)
         m_heapActiveSize = 0;
         if (m_heap) { delete m_heap; m_heap = nullptr; }
         logEvent("Cleared structure");
+        engine.audio.playClick();
+        return;
+    }
+
+    if (btnSaveTree.isClicked() && m_mode != SB_HEAP)
+    {
+        btnSaveTree.resetClick();
+        std::ofstream out("sandbox_tree.txt", std::ios::trunc);
+        if (out.is_open())
+        {
+            out << SaveSystem::serializeTree(m_root) << "\n";
+            engine.showToast("Tree saved to sandbox_tree.txt", TOAST_CORRECT);
+            logEvent("Saved tree");
+        }
+        else
+        {
+            engine.showToast("Could not write sandbox_tree.txt", TOAST_ERROR);
+        }
+        engine.audio.playClick();
+        return;
+    }
+
+    if (btnLoadTree.isClicked() && m_mode != SB_HEAP)
+    {
+        btnLoadTree.resetClick();
+        std::ifstream in("sandbox_tree.txt");
+        std::string line;
+        if (!in.is_open() || !std::getline(in, line))
+        {
+            engine.showToast("No saved tree found.", TOAST_ERROR);
+            return;
+        }
+        int vMode = (m_mode == SB_BINARY_TREE) ? 0 : ((m_mode == SB_BST) ? 1 : 2);
+        TreeNode* loaded = nullptr;
+        if (!SaveSystem::deserializeTree(line, vMode, loaded))
+        {
+            engine.showToast("Saved tree failed validation for this mode.", TOAST_ERROR);
+            return;
+        }
+        saveHistory();
+        if (m_mode == SB_BINARY_TREE)
+        {
+            m_bt.destroyTree();
+            m_bt.getRoot() = loaded;
+            m_root = m_bt.getRoot();
+        }
+        else if (m_mode == SB_BST)
+        {
+            m_bst.destroyTree();
+            m_bst.getRoot() = loaded;
+            m_root = m_bst.getRoot();
+        }
+        else if (m_mode == SB_AVL)
+        {
+            m_avl.destroyTree();
+            m_avl.getRoot() = loaded;
+            m_avl.updateHeights();
+            m_avl.updateSizes();
+            m_root = m_avl.getRoot();
+        }
+        m_selectedNode = nullptr;
+        if (m_root) m_treeRenderer.computeLayout(m_root, m_canvasBounds);
+        engine.showToast("Tree loaded successfully.", TOAST_CORRECT);
+        logEvent("Loaded tree");
         engine.audio.playClick();
         return;
     }
@@ -1041,6 +1119,11 @@ void SandboxScreen::draw(sf::RenderTarget& target)
     btnModeHeap.draw(target, engine.theme);
     btnRandom.draw(target, engine.theme);
     btnClear.draw(target, engine.theme);
+    if (m_mode != SB_HEAP)
+    {
+        btnSaveTree.draw(target, engine.theme);
+        btnLoadTree.draw(target, engine.theme);
+    }
     if (m_mode == SB_AVL) btnAutoBalance.draw(target, engine.theme);
 
     // Current Structure Seed Display

@@ -3,6 +3,8 @@
 #include "gui/InfoScreen.h"
 #include "gui/GameEngine.h"
 #include "backend/LeaderboardManager.h"
+#include "backend/SaveSystem.h"
+#include "backend/Validator.h"
 #include "nlohmann/json.hpp"
 #include <fstream>
 #include <sstream>
@@ -70,6 +72,8 @@ EndlessScreen::EndlessScreen(GameEngine& gameEngine)
       m_zoomLevel(1.0f),
       m_prevSelectedNode(nullptr),
       btnBack("< ABORT", sf::FloatRect(sf::Vector2f(20.0f, 12.0f), sf::Vector2f(95.0f, 32.0f)), BTN_BACK),
+      btnSaveExit("SAVE & EXIT", sf::FloatRect(sf::Vector2f(124.0f, 12.0f), sf::Vector2f(118.0f, 32.0f)), BTN_PRIMARY),
+      btnResumeEndless("RESUME ENDLESS", sf::FloatRect(sf::Vector2f(250.0f, 12.0f), sf::Vector2f(142.0f, 32.0f)), BTN_SECONDARY),
       btnHint("HINT", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(85.0f, 34.0f)), BTN_SECONDARY),
       btnUndo("UNDO", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(85.0f, 34.0f)), BTN_SECONDARY),
       btnRotateLeft("ROTATE LEFT", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(115.0f, 34.0f)), BTN_PRIMARY),
@@ -87,10 +91,86 @@ EndlessScreen::~EndlessScreen()
 {
 }
 
+void EndlessScreen::tryResumeEndless()
+{
+    EndlessSaveData data;
+    if (!SaveSystem::loadEndless(data))
+    {
+        engine.showToast("No saved endless run found.", TOAST_INFO);
+        return;
+    }
+
+    if (data.mode == 2) // Heap
+    {
+        if (data.heapSize > 0)
+        {
+            MaxHeap h(data.heapArray.data(), data.heapSize);
+            if (!Validator::isHeap(h))
+            {
+                SaveSystem::clearEndless();
+                engine.showToast("Saved endless heap failed validation.", TOAST_ERROR);
+                return;
+            }
+        }
+        m_masterSeed = data.seed;
+        m_waveNumber = data.wave;
+        m_wavesCleared = std::max(0, data.wave - 1);
+        m_score = data.score;
+        m_currentAlarm = data.alarm;
+        m_config.alarmCapacity = data.alarmCap;
+        m_currentFamily = E_WAVE_HEAP;
+        m_heapValues = data.heapArray;
+        m_heapActiveCount = data.heapSize;
+        m_root = nullptr;
+    }
+    else
+    {
+        TreeNode* loaded = nullptr;
+        int vMode = (data.mode == 1) ? 2 : 1; // 1=BST, 2=AVL
+        if (!SaveSystem::deserializeTree(data.treePreorder, vMode, loaded))
+        {
+            SaveSystem::clearEndless();
+            engine.showToast("Saved endless tree failed validation.", TOAST_ERROR);
+            return;
+        }
+        m_masterSeed = data.seed;
+        m_waveNumber = data.wave;
+        m_wavesCleared = std::max(0, data.wave - 1);
+        m_score = data.score;
+        m_currentAlarm = data.alarm;
+        m_config.alarmCapacity = data.alarmCap;
+        m_currentFamily = (data.mode == 1) ? E_WAVE_AVL : E_WAVE_BST;
+        m_targetKey = data.targetVal;
+        m_avlTargetPivot = data.kVal;
+        m_avlExpectedDirection = data.loVal;
+
+        if (m_currentFamily == E_WAVE_AVL)
+        {
+            m_avlBackend.destroyTree();
+            m_avlBackend.getRoot() = loaded;
+            m_avlBackend.updateHeights();
+            m_avlBackend.updateSizes();
+            m_root = m_avlBackend.getRoot();
+        }
+        else
+        {
+            m_bstBackend.destroyTree();
+            m_bstBackend.getRoot() = loaded;
+            m_root = m_bstBackend.getRoot();
+        }
+        if (m_root) m_treeRenderer.computeLayout(m_root, m_canvasBounds);
+    }
+    updateLayout(windowSize.x, windowSize.y);
+    engine.showToast("Endless run resumed at Wave " + std::to_string(m_waveNumber), TOAST_CORRECT);
+}
+
 void EndlessScreen::updateLayout(float w, float h)
 {
     windowSize = sf::Vector2f(w, h);
-    btnBack.bounds = sf::FloatRect(sf::Vector2f(20.0f, 12.0f), sf::Vector2f(95.0f, 32.0f));
+    btnBack.bounds = sf::FloatRect(sf::Vector2f(16.0f, 12.0f), sf::Vector2f(95.0f, 32.0f));
+    btnSaveExit.bounds = sf::FloatRect(sf::Vector2f(120.0f, 12.0f), sf::Vector2f(118.0f, 32.0f));
+    btnResumeEndless.bounds = sf::FloatRect(sf::Vector2f(246.0f, 12.0f), sf::Vector2f(144.0f, 32.0f));
+    btnResumeEndless.enabled = SaveSystem::hasEndlessSave();
 
     // Canvas region
     m_canvasBounds = sf::FloatRect(sf::Vector2f(20.0f, 85.0f), sf::Vector2f(w - 40.0f, h - 165.0f));
@@ -427,8 +507,48 @@ void EndlessScreen::handleEvent(const sf::Event& event)
     }
 
     btnBack.handleEvent(event);
+    btnSaveExit.handleEvent(event);
+    if (btnResumeEndless.enabled) btnResumeEndless.handleEvent(event);
     btnHint.handleEvent(event);
     btnUndo.handleEvent(event);
+
+    if (btnSaveExit.isClicked())
+    {
+        btnSaveExit.resetClick();
+        engine.audio.playClick();
+        EndlessSaveData data;
+        data.valid = true;
+        data.wave = m_waveNumber;
+        data.score = m_score;
+        data.alarm = m_currentAlarm;
+        data.alarmCap = m_config.alarmCapacity;
+        data.seed = m_masterSeed;
+        data.mode = (m_currentFamily == E_WAVE_HEAP) ? 2 : ((m_currentFamily == E_WAVE_AVL) ? 1 : 0);
+        data.targetVal = m_targetKey;
+        data.kVal = m_avlTargetPivot;
+        data.loVal = m_avlExpectedDirection;
+        if (data.mode == 2)
+        {
+            data.heapSize = m_heapActiveCount;
+            data.heapArray = m_heapValues;
+        }
+        else
+        {
+            data.treePreorder = SaveSystem::serializeTree(m_root);
+        }
+        SaveSystem::saveEndless(data);
+        engine.showToast("Endless progress saved.", TOAST_CORRECT);
+        engine.changeScreen(std::make_unique<MainMenuScreen>(engine));
+        return;
+    }
+
+    if (btnResumeEndless.isClicked())
+    {
+        btnResumeEndless.resetClick();
+        engine.audio.playClick();
+        tryResumeEndless();
+        return;
+    }
 
     if (m_currentFamily == E_WAVE_AVL)
     {
@@ -619,6 +739,8 @@ void EndlessScreen::update(float dt)
 void EndlessScreen::draw(sf::RenderTarget& target)
 {
     btnBack.draw(target, engine.theme);
+    btnSaveExit.draw(target, engine.theme);
+    if (btnResumeEndless.enabled) btnResumeEndless.draw(target, engine.theme);
 
     float cx = windowSize.x * 0.5f;
 
@@ -627,7 +749,7 @@ void EndlessScreen::draw(sf::RenderTarget& target)
     sf::Text tWave(engine.theme.fontUI, waveStr, 22);
     tWave.setFillColor(Theme::AccentYellow);
     tWave.setStyle(sf::Text::Bold);
-    tWave.setPosition(sf::Vector2f(130.0f, 16.0f));
+    tWave.setPosition(sf::Vector2f(std::max(408.0f, cx - 180.0f), 14.0f));
     target.draw(tWave);
 
     std::string scoreStr = "SCORE: " + std::to_string(m_score);

@@ -18,6 +18,8 @@ private:
 	GameEngine& engine;
 	sf::Vector2f windowSize;
 
+	Button btnContinue;
+	Button btnNewGame;
 	Button btnCampaign;
 	Button btnEndless;
 	Button btnSandbox;

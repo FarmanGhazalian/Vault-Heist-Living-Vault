@@ -5,6 +5,7 @@
 #include "gui/SandboxScreen.h"
 #include "gui/EndlessScreen.h"
 #include "gui/GameEngine.h"
+#include "backend/SaveSystem.h"
 #include <cmath>
 #include <algorithm>
 
@@ -26,23 +27,26 @@ void MainMenuScreen::updateLayout(float w, float h)
 {
 	windowSize = sf::Vector2f(w, h);
 
-	// Button dimensions
+	// Button dimensions (9 buttons fit cleanly in 720p below title)
 	float bw = std::min(320.0f, w * 0.40f);
-	float bh = 42.0f;
-	float gap = 12.0f;
+	float bh = 38.0f;
+	float gap = 9.0f;
 	float startX = (w - bw) * 0.5f;
 
-	// Center column vertically below the title
-	float totalButtonsHeight = 7.0f * bh + 6.0f * gap;
-	float startY = (h - totalButtonsHeight) * 0.5f + 40.0f;
+	float totalButtonsHeight = 9.0f * bh + 8.0f * gap;
+	float startY = std::max(142.0f, (h - totalButtonsHeight) * 0.5f + 46.0f);
 
-	btnCampaign    = Button("CAMPAIGN",     sf::FloatRect(sf::Vector2f(startX, startY + 0.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_PRIMARY);
-	btnEndless     = Button("ENDLESS",      sf::FloatRect(sf::Vector2f(startX, startY + 1.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
-	btnSandbox     = Button("SANDBOX",      sf::FloatRect(sf::Vector2f(startX, startY + 2.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
-	btnLeaderboard = Button("LEADERBOARD",  sf::FloatRect(sf::Vector2f(startX, startY + 3.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
-	btnHowToPlay   = Button("HOW TO PLAY",  sf::FloatRect(sf::Vector2f(startX, startY + 4.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
-	btnSettings    = Button("SETTINGS",     sf::FloatRect(sf::Vector2f(startX, startY + 5.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
-	btnQuit        = Button("QUIT HEIST",   sf::FloatRect(sf::Vector2f(startX, startY + 6.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_DANGER);
+	bool hasSave = SaveSystem::hasSaveFile();
+	btnContinue    = Button("CONTINUE",     sf::FloatRect(sf::Vector2f(startX, startY + 0.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_PRIMARY);
+	btnContinue.enabled = hasSave;
+	btnNewGame     = Button("NEW GAME",     sf::FloatRect(sf::Vector2f(startX, startY + 1.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnCampaign    = Button("CAMPAIGN",     sf::FloatRect(sf::Vector2f(startX, startY + 2.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnEndless     = Button("ENDLESS",      sf::FloatRect(sf::Vector2f(startX, startY + 3.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnSandbox     = Button("SANDBOX",      sf::FloatRect(sf::Vector2f(startX, startY + 4.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnLeaderboard = Button("LEADERBOARD",  sf::FloatRect(sf::Vector2f(startX, startY + 5.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnHowToPlay   = Button("HOW TO PLAY",  sf::FloatRect(sf::Vector2f(startX, startY + 6.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnSettings    = Button("SETTINGS",     sf::FloatRect(sf::Vector2f(startX, startY + 7.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_SECONDARY);
+	btnQuit        = Button("QUIT HEIST",   sf::FloatRect(sf::Vector2f(startX, startY + 8.0f * (bh + gap)), sf::Vector2f(bw, bh)), BTN_DANGER);
 
 	// Mute toggle button at top right
 	btnMute = Button(engine.audio.isMuted() ? "AUDIO: MUTED" : "AUDIO: ON",
@@ -71,6 +75,8 @@ void MainMenuScreen::handleEvent(const sf::Event& event)
 		}
 	}
 
+	btnContinue.handleEvent(event);
+	btnNewGame.handleEvent(event);
 	btnCampaign.handleEvent(event);
 	btnEndless.handleEvent(event);
 	btnSandbox.handleEvent(event);
@@ -79,6 +85,37 @@ void MainMenuScreen::handleEvent(const sf::Event& event)
 	btnSettings.handleEvent(event);
 	btnQuit.handleEvent(event);
 	btnMute.handleEvent(event);
+
+	if (btnContinue.isClicked())
+	{
+		btnContinue.resetClick();
+		engine.audio.playClick();
+		if (SaveSystem::loadFromDisk())
+		{
+			engine.showToast("Saved game loaded.", TOAST_INFO);
+			engine.changeScreen(std::make_unique<CampaignScreen>(engine));
+		}
+		else
+		{
+			engine.showToast("Saved game could not be loaded.", TOAST_ERROR);
+			btnContinue.enabled = false;
+		}
+		return;
+	}
+
+	if (btnNewGame.isClicked())
+	{
+		btnNewGame.resetClick();
+		engine.audio.playClick();
+		engine.showConfirmModal("NEW GAME",
+			"Start a new game? Existing saved progress will be reset.",
+			[this]() {
+				SaveSystem::resetAll();
+				engine.changeScreen(std::make_unique<CampaignScreen>(engine));
+			},
+			nullptr);
+		return;
+	}
 
 	if (btnMute.isClicked())
 	{
@@ -134,7 +171,10 @@ void MainMenuScreen::handleEvent(const sf::Event& event)
 		engine.audio.playClick();
 		btnQuit.resetClick();
 		engine.showConfirmModal("CONFIRM ABORT MISSION", "Are you sure you want to abort the heist and exit?",
-			[this]() { engine.window.close(); },
+			[this]() {
+				if (SaveSystem::hasSaveFile()) SaveSystem::save();
+				engine.window.close();
+			},
 			nullptr);
 	}
 }
@@ -204,9 +244,10 @@ void MainMenuScreen::draw(sf::RenderTarget& target)
 	sub.setPosition(sf::Vector2f(std::round(cx - sb.size.x * 0.5f - sb.position.x), titleY + 54.0f));
 	target.draw(sub);
 
-	// 3. Status label: "Save: none yet"
-	sf::Text saveStatus(engine.theme.fontMono, "SAVE: NONE YET (MEMORY)", 12);
-	saveStatus.setFillColor(Theme::TextMuted);
+	// 3. Status label
+	bool hasSave = SaveSystem::hasSaveFile();
+	sf::Text saveStatus(engine.theme.fontMono, hasSave ? "SAVE: FOUND (savegame.dat)" : "SAVE: NONE YET", 12);
+	saveStatus.setFillColor(hasSave ? Theme::SuccessEmerald : Theme::TextMuted);
 	saveStatus.setPosition(sf::Vector2f(24.0f, windowSize.y - 32.0f));
 	target.draw(saveStatus);
 
@@ -217,9 +258,9 @@ void MainMenuScreen::draw(sf::RenderTarget& target)
 	ver.setPosition(sf::Vector2f(windowSize.x - vb.size.x - 24.0f, windowSize.y - 32.0f));
 	target.draw(ver);
 
-	// 4. Staggered slide-in animation for 7 buttons
-	Button* buttons[] = { &btnCampaign, &btnEndless, &btnSandbox, &btnLeaderboard, &btnHowToPlay, &btnSettings, &btnQuit };
-	for (int i = 0; i < 7; i++)
+	// 4. Staggered slide-in animation for 9 buttons
+	Button* buttons[] = { &btnContinue, &btnNewGame, &btnCampaign, &btnEndless, &btnSandbox, &btnLeaderboard, &btnHowToPlay, &btnSettings, &btnQuit };
+	for (int i = 0; i < 9; i++)
 	{
 		float delay = static_cast<float>(i) * 0.05f;
 		float progress = (animTimer - delay) / 0.35f;

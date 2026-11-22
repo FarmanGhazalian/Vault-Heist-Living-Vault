@@ -2,6 +2,7 @@
 #include "gui/LoaderScreen.h"
 #include "backend/SettingsManager.h"
 #include "backend/LeaderboardManager.h"
+#include "backend/SaveSystem.h"
 #include <algorithm>
 
 GameEngine::GameEngine()
@@ -87,6 +88,7 @@ void GameEngine::run()
 		{
 			if (event->is<sf::Event::Closed>())
 			{
+				if (SaveSystem::hasSaveFile()) SaveSystem::save();
 				window.close();
 				break;
 			}

@@ -36,6 +36,8 @@ private:
 	int selectedAct;
 
 	Button btnBack;
+	Button btnSave;
+	Button btnLoad;
 
 	// Act cards
 	std::vector<ActInfo> acts;
@@ -47,9 +49,11 @@ private:
 
 	void setupData();
 	void updateLayout(float w, float h);
+	void launchLevel(int act, int lvl, bool resumeSaved);
 
 public:
 	CampaignScreen(GameEngine& gameEngine);
+	CampaignScreen(GameEngine& gameEngine, int initialAct);
 
 	void handleEvent(const sf::Event& event) override;
 	void update(float dt) override;

@@ -92,6 +92,8 @@ private:
 
     Button btnRandom;
     Button btnClear;
+    Button btnSaveTree;
+    Button btnLoadTree;
     Button btnAutoBalance;
 
     // Operations buttons

@@ -93,5 +93,5 @@ void SettingsManager::setSpeed(float speed)
 
 void SettingsManager::resetProgress()
 {
-    SaveSystem::load();
+    SaveSystem::resetAll();
 }
