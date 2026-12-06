@@ -3,7 +3,7 @@
   "title": "Mirror the Vault",
   "totalNodes": 7,
   "optimalSteps": 3,
-  "seed": 42,
+  "seed": 30,
   "generator": {
     "type": "act1_tree",
     "count": 7,

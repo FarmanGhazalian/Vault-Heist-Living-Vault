@@ -110,6 +110,28 @@ bool LevelGenerator::generateAct1Tree(nlohmann::json& j, uint32_t seed, const nl
         for (int i = 0; i < count - 1; ++i)
             nodes[i].rightId = nodes[i + 1].id;
     }
+    else if (shape == "random")
+    {
+        // Build random binary tree topology using rng
+        struct Slot { int parentIdx; bool isLeft; };
+        std::vector<Slot> slots;
+        slots.push_back({ 0, true });
+        slots.push_back({ 0, false });
+        for (int i = 1; i < count; ++i)
+        {
+            std::uniform_int_distribution<size_t> sDist(0, slots.size() - 1);
+            size_t pick = sDist(rng);
+            Slot chosen = slots[pick];
+            slots[pick] = slots.back();
+            slots.pop_back();
+
+            if (chosen.isLeft) nodes[chosen.parentIdx].leftId = nodes[i].id;
+            else               nodes[chosen.parentIdx].rightId = nodes[i].id;
+
+            slots.push_back({ i, true });
+            slots.push_back({ i, false });
+        }
+    }
     else
     {
         // Balanced / binary heap shape
@@ -146,11 +168,18 @@ bool LevelGenerator::generateAct1Tree(nlohmann::json& j, uint32_t seed, const nl
     // Level 1.4 requires roomA and roomB
     if (j.contains("roomA") || gen.contains("roomA") || j.value("levelId", "") == "1.4")
     {
-        // Pick two distinct leaf/descendant nodes deterministically
+        // Pick two distinct non-root nodes deterministically from rng
         if (count >= 4)
         {
-            j["roomA"] = values[count - 2];
-            j["roomB"] = values[count - 1];
+            std::uniform_int_distribution<int> nDist(1, count - 1);
+            int idxA = nDist(rng);
+            int idxB = nDist(rng);
+            while (idxB == idxA)
+            {
+                idxB = nDist(rng);
+            }
+            j["roomA"] = values[idxA];
+            j["roomB"] = values[idxB];
         }
     }
 
