@@ -130,11 +130,11 @@ void TreeRenderer::drawTooltipAtCursor(sf::RenderTarget& target, const Theme& th
                                        const NodeTooltipData& data,
                                        sf::Vector2f cursorPos, sf::Vector2f windowSize)
 {
-    int rows = (data.index >= 0) ? 4 : 3;
+    int rows = (data.index >= 0) ? 6 : 5;
     float rowH = 20.0f;
     float padX = 12.0f;
     float padY = 10.0f;
-    float boxW = 166.0f;
+    float boxW = 176.0f;
     float boxH = padY * 2.0f + rows * rowH;
 
     // 16px offset from cursor, flipping to opposite side near window edges
@@ -203,12 +203,16 @@ void TreeRenderer::drawTooltipAtCursor(sf::RenderTarget& target, const Theme& th
         }
     };
 
-    drawRow(0, "KEY",    std::to_string(data.key),    Theme::TextPrimary, false);
-    drawRow(1, "HEIGHT", data.hideHeight ? "LOCKED" : std::to_string(data.height), Theme::BorderCyan, data.hideHeight);
-    drawRow(2, "SIZE",   std::to_string(data.size),   Theme::TextPrimary, false);
+    drawRow(0, "KEY",     std::to_string(data.key),    Theme::TextPrimary, false);
+    drawRow(1, "HEIGHT",  data.hideHeight ? "LOCKED" : std::to_string(data.height), Theme::BorderCyan, data.hideHeight);
+    drawRow(2, "SIZE",    std::to_string(data.size),   Theme::TextPrimary, false);
+    std::string bfStr = (data.balanceFactor > 0 ? "+" : "") + std::to_string(data.balanceFactor);
+    sf::Color bfCol = (std::abs(data.balanceFactor) > 1) ? Theme::CrimsonAlarm : ((data.balanceFactor != 0) ? Theme::AccentYellow : Theme::SuccessEmerald);
+    drawRow(3, "BALANCE", bfStr, bfCol, false);
+    drawRow(4, "DEPTH",   std::to_string(data.depth),  Theme::TextPrimary, false);
     if (data.index >= 0)
     {
-        drawRow(3, "INDEX", std::to_string(data.index), Theme::BorderCyan, false);
+        drawRow(5, "INDEX", std::to_string(data.index), Theme::BorderCyan, false);
     }
 }
 

@@ -10,6 +10,8 @@ struct NodeTooltipData
     int key = 0;
     int height = 0;
     int size = 0;
+    int balanceFactor = 0;
+    int depth = 0;
     int index = -1;          // >= 0 for heap nodes
     bool hideHeight = false; // true for unanswered Level 1.3 rooms
 };

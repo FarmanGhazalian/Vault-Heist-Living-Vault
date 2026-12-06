@@ -116,6 +116,11 @@ protected:
     Button m_undoBtn;
     Button m_replayBtn;
     Button m_resetBtn;
+    Button m_speedBtn;
+    bool   m_replayPaused = false;
+
+    void stepReplayForward();
+    void stepReplayBackward();
 
     // Scrollable Operation Log (newest on top, max 200 entries)
     std::vector<LogEntry> m_logEntries;

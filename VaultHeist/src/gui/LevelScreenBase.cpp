@@ -3,6 +3,7 @@
 #include "gui/CampaignScreen.h"
 #include "backend/SaveSystem.h"
 #include "backend/LeaderboardManager.h"
+#include "backend/SettingsManager.h"
 #include "gui/AnimationController.h"
 #include <algorithm>
 #include <cmath>
@@ -40,6 +41,7 @@ LevelScreenBase::LevelScreenBase(GameEngine& engine, const std::string& actTitle
     , m_undoBtn("UNDO", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
     , m_replayBtn("REPLAY", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
     , m_resetBtn("RESET", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(80.0f, 34.0f)), BTN_SECONDARY)
+    , m_speedBtn("1.0x", sf::FloatRect(sf::Vector2f(0.0f, 0.0f), sf::Vector2f(64.0f, 34.0f)), BTN_SECONDARY)
     , m_logScrollOffset(0.0f)
     , m_logMaxScroll(0.0f)
     , m_rootNode(nullptr)
@@ -75,8 +77,8 @@ void LevelScreenBase::relayout(unsigned int width, unsigned int height)
     m_actionBarBounds = sf::FloatRect(sf::Vector2f(12.0f, barY), sf::Vector2f(canvasW, actionBarH));
 
     // Position Action Bar Buttons centered horizontally under the canvas
-    std::vector<Button*> actionButtons = { &m_hintBtn, &m_undoBtn, &m_replayBtn, &m_resetBtn };
-    layoutButtonBar(actionButtons, m_actionBarBounds, 88.0f, 34.0f, 12.0f);
+    std::vector<Button*> actionButtons = { &m_hintBtn, &m_undoBtn, &m_replayBtn, &m_resetBtn, &m_speedBtn };
+    layoutButtonBar(actionButtons, m_actionBarBounds, 82.0f, 34.0f, 10.0f);
 
     // Setup Canvas sf::View
     float vx = m_canvasBounds.position.x / std::max(1.0f, w);
@@ -223,6 +225,15 @@ void LevelScreenBase::addToLog(const std::string& entry, int type, int step)
     m_logScrollOffset = 0.0f;
 }
 
+static int findNodeDepthHelper(TreeNode* cur, TreeNode* target, int d)
+{
+    if (!cur) return -1;
+    if (cur == target) return d;
+    int l = findNodeDepthHelper(cur->left, target, d + 1);
+    if (l >= 0) return l;
+    return findNodeDepthHelper(cur->right, target, d + 1);
+}
+
 NodeTooltipData LevelScreenBase::getNodeTooltipData(TreeNode* node) const
 {
     NodeTooltipData data;
@@ -230,6 +241,11 @@ NodeTooltipData LevelScreenBase::getNodeTooltipData(TreeNode* node) const
     TreeRenderer::updateNodeMetrics(m_rootNode);
     data.key = node->val;
     data.size = node->size;
+    int lh = node->left ? node->left->height : 0;
+    int rh = node->right ? node->right->height : 0;
+    data.balanceFactor = lh - rh;
+    int d = findNodeDepthHelper(m_rootNode, node, 0);
+    data.depth = (d >= 0) ? d : 0;
     // Act 1 uses edge height (leaf = 0); Acts 2-4 use node height (leaf = 1)
     if (m_actTitle.find("ACT 1") != std::string::npos)
     {
@@ -594,9 +610,55 @@ void LevelScreenBase::onReplayClicked()
     syncWithState();
 
     m_isReplaying = true;
+    m_replayPaused = false;
     m_replayActionIndex = 0;
     m_replayTimer = 0.5f;
     m_engine.showToast("Replaying operation sequence...", TOAST_INFO);
+    m_engine.audio.playClick();
+}
+
+void LevelScreenBase::stepReplayForward()
+{
+    if (m_sharedActionHistory.empty()) return;
+    if (!m_isReplaying)
+    {
+        onReplayClicked();
+        m_replayPaused = true;
+    }
+    if (m_replayActionIndex < m_sharedActionHistory.size())
+    {
+        const auto& act = m_sharedActionHistory[m_replayActionIndex];
+        if (act.type != CLICK_HINT) reapplyActionAnimated(act);
+        m_replayActionIndex++;
+        m_engine.audio.playClick();
+    }
+}
+
+void LevelScreenBase::stepReplayBackward()
+{
+    if (m_sharedActionHistory.empty() || m_replayActionIndex == 0) return;
+    size_t targetIdx = m_replayActionIndex - 1;
+    resetLevel();
+    ILevelLogic* logic = getLevelLogic();
+    if (logic)
+    {
+        logic->state.alarm = 0;
+        logic->state.steps = 0;
+        logic->state.penaltyPoints = 0;
+        logic->state.penaltyCount = 0;
+        logic->state.hintUsed = false;
+        logic->state.finished = false;
+        logic->state.won = false;
+    }
+    for (size_t i = 0; i < targetIdx; ++i)
+    {
+        if (m_sharedActionHistory[i].type != CLICK_HINT)
+            reapplyActionSilently(m_sharedActionHistory[i]);
+    }
+    m_isReplaying = true;
+    m_replayPaused = true;
+    m_replayActionIndex = targetIdx;
+    syncWithState();
     m_engine.audio.playClick();
 }
 
@@ -648,8 +710,33 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
             m_eventConsumed = true;
             return;
         }
+        else if (key->code == sf::Keyboard::Key::Z)
+        {
+            onUndoClicked();
+            m_eventConsumed = true;
+            return;
+        }
+        else if (key->code == sf::Keyboard::Key::Left)
+        {
+            stepReplayBackward();
+            m_eventConsumed = true;
+            return;
+        }
+        else if (key->code == sf::Keyboard::Key::Right)
+        {
+            stepReplayForward();
+            m_eventConsumed = true;
+            return;
+        }
         else if (key->code == sf::Keyboard::Key::Space)
         {
+            if (m_isReplaying)
+            {
+                m_replayPaused = !m_replayPaused;
+                m_engine.showToast(m_replayPaused ? "Replay paused." : "Replay resumed.", TOAST_INFO);
+                m_eventConsumed = true;
+                return;
+            }
             m_spaceHeld = true;
         }
         else if (key->code == sf::Keyboard::Key::Num0 || key->code == sf::Keyboard::Key::Numpad0)
@@ -686,7 +773,7 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
 
     // Topmost hit-test routing for buttons:
     // One click triggers exactly one handler. Topmost visible button consumes the click.
-    std::vector<Button*> activeBtns = { &m_backBtn, &m_fitBtn, &m_hintBtn, &m_undoBtn, &m_replayBtn, &m_resetBtn };
+    std::vector<Button*> activeBtns = { &m_backBtn, &m_fitBtn, &m_hintBtn, &m_undoBtn, &m_replayBtn, &m_resetBtn, &m_speedBtn };
 
     if (auto* mouseBtn = event.getIf<sf::Event::MouseButtonPressed>())
     {
@@ -723,6 +810,14 @@ void LevelScreenBase::handleEvent(const sf::Event& event)
                 else if (btn == &m_replayBtn) onReplayClicked();
                 else if (btn == &m_resetBtn)  onResetClicked();
                 else if (btn == &m_fitBtn)    onFitClicked();
+                else if (btn == &m_speedBtn)
+                {
+                    float cur = AnimationController::getSpeed();
+                    float next = (cur < 0.75f) ? 1.0f : ((cur < 1.25f) ? 1.5f : ((cur < 1.75f) ? 2.0f : 0.5f));
+                    SettingsManager::setSpeed(next);
+                    m_speedBtn.label = (next == 0.5f) ? "0.5x" : ((next == 1.0f) ? "1.0x" : ((next == 1.5f) ? "1.5x" : "2.0x"));
+                    m_engine.audio.playClick();
+                }
             }
             return;
         }
@@ -905,7 +1000,7 @@ void LevelScreenBase::update(float dt)
     }
 
     // Shared Replay Player Animation Loop
-    if (m_isReplaying)
+    if (m_isReplaying && !m_replayPaused)
     {
         m_replayTimer -= scaledDt;
         if (m_replayTimer <= 0.0f)
@@ -1006,6 +1101,24 @@ void LevelScreenBase::draw(sf::RenderTarget& target)
     m_undoBtn.draw(target, theme);
     m_replayBtn.draw(target, theme);
     m_resetBtn.draw(target, theme);
+    m_speedBtn.draw(target, theme);
+
+    if (m_isReplaying && !m_sharedActionHistory.empty())
+    {
+        float scrubW = 140.0f;
+        float scrubX = m_actionBarBounds.position.x + m_actionBarBounds.size.x - scrubW - 14.0f;
+        float scrubY = m_actionBarBounds.position.y + (m_actionBarBounds.size.y - 8.0f) * 0.5f;
+        sf::RectangleShape track(sf::Vector2f(scrubW, 8.0f));
+        track.setPosition(sf::Vector2f(scrubX, scrubY));
+        track.setFillColor(sf::Color(22, 30, 46, 220));
+        target.draw(track);
+
+        float frac = std::clamp(static_cast<float>(m_replayActionIndex) / static_cast<float>(m_sharedActionHistory.size()), 0.0f, 1.0f);
+        sf::RectangleShape fill(sf::Vector2f(scrubW * frac, 8.0f));
+        fill.setPosition(sf::Vector2f(scrubX, scrubY));
+        fill.setFillColor(Theme::BorderCyan);
+        target.draw(fill);
+    }
 
     // 4. Redesigned Right Sidebar
     float px = m_sidePanelBounds.position.x;
