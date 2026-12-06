@@ -317,9 +317,12 @@ void Act2Level5Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(shakeRing);
     }
 
-    // 4. Cutscene Card Overlay
+    // 4. Cutscene Card Overlay (draw in default screen view, not zoomed canvas view)
     if (m_showCutscene)
     {
+        sf::View prevView = target.getView();
+        target.setView(target.getDefaultView());
+
         sf::Vector2f wSize(static_cast<float>(target.getSize().x), static_cast<float>(target.getSize().y));
         sf::RectangleShape backdrop(wSize);
         backdrop.setFillColor(sf::Color(10, 14, 23, 220));
@@ -354,6 +357,8 @@ void Act2Level5Screen::onCustomDraw(sf::RenderTarget& target)
 
         m_btnCutsceneContinue.bounds = sf::FloatRect(sf::Vector2f(cardX + (cardW - 220.0f) * 0.5f, cardY + cardH - 52.0f), sf::Vector2f(220.0f, 38.0f));
         m_btnCutsceneContinue.draw(target, theme);
+
+        target.setView(prevView);
     }
 
     // Tooltip according to Rule 7
