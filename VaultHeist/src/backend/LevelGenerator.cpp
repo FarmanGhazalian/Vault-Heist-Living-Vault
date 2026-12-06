@@ -216,9 +216,68 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
     if (j.contains("target") || gen.contains("hasTarget"))
     {
         j["keys"] = keys;
-        // Target is guaranteed to be in keys
-        std::uniform_int_distribution<size_t> tDist(1, keys.size() - 1);
-        j["target"] = keys[tDist(rng)];
+        // Compute BST depth of each key (root = 1) so target is never a trivial direct child of root when deeper nodes exist
+        struct BstDepthNode { int val; int left = -1; int right = -1; int depth = 1; };
+        std::vector<BstDepthNode> sim;
+        sim.reserve(keys.size());
+        int maxDepth = 1;
+        for (int k : keys)
+        {
+            if (sim.empty())
+            {
+                sim.push_back({k, -1, -1, 1});
+                continue;
+            }
+            int cur = 0;
+            int d = 1;
+            while (true)
+            {
+                d++;
+                if (k < sim[cur].val)
+                {
+                    if (sim[cur].left == -1)
+                    {
+                        sim[cur].left = static_cast<int>(sim.size());
+                        sim.push_back({k, -1, -1, d});
+                        break;
+                    }
+                    cur = sim[cur].left;
+                }
+                else
+                {
+                    if (sim[cur].right == -1)
+                    {
+                        sim[cur].right = static_cast<int>(sim.size());
+                        sim.push_back({k, -1, -1, d});
+                        break;
+                    }
+                    cur = sim[cur].right;
+                }
+            }
+            if (d > maxDepth) maxDepth = d;
+        }
+
+        std::vector<int> candidates;
+        for (const auto& node : sim)
+        {
+            if (node.depth >= 3)
+            {
+                candidates.push_back(node.val);
+            }
+        }
+        if (candidates.empty())
+        {
+            for (const auto& node : sim)
+            {
+                if (node.depth == maxDepth)
+                {
+                    candidates.push_back(node.val);
+                }
+            }
+        }
+
+        std::uniform_int_distribution<size_t> tDist(0, candidates.size() - 1);
+        j["target"] = candidates[tDist(rng)];
     }
     // Level 2.2: initialKeys + insertKeys
     else if ((j.contains("initialKeys") && j.contains("insertKeys")) || gen.contains("insertCount"))
