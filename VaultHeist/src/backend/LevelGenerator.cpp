@@ -317,7 +317,7 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         j["hi"] = sortedK[hiIdx];
     }
     // Level 2.5: The Lazy Architect: skewed keys + targets
-    else if (j.contains("targets"))
+    else if (j.contains("targets") || gen.contains("targetCount"))
     {
         j["keys"] = keys;
         int tCount = gen.value("targetCount", 2);

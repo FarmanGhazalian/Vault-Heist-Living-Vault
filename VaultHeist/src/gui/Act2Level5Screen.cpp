@@ -148,6 +148,7 @@ void Act2Level5Screen::onNodeClicked(TreeNode* node)
     action.type = CLICK_NODE;
     action.nodeA = node->val;
 
+    int prevTarget = m_currentTarget;
     ActionResult res = m_logic.processAction(action);
     syncWithState();
 
@@ -158,7 +159,7 @@ void Act2Level5Screen::onNodeClicked(TreeNode* node)
         node->isVisited = true;
         m_engine.audio.playCorrect();
 
-        if (node->val == m_currentTarget)
+        if (node->val == prevTarget)
         {
             m_visitedPath.clear();
             if (m_rootNode)
