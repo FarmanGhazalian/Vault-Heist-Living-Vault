@@ -59,11 +59,11 @@ void Act2Level5Screen::resetLevel()
 
         if (m_rootNode)
         {
-            // Set auto-fit layout scaling for long right-skewed corridor
-            m_treeRenderer.setVerticalSpacing(45.0f);
-            m_treeRenderer.setMinHorizontalSpacing(28.0f);
+            // Use generous spacing so skewed corridor nodes don't overlap; autoFitTree() scales to canvas
+            m_treeRenderer.setVerticalSpacing(85.0f);
+            m_treeRenderer.setMinHorizontalSpacing(72.0f);
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
-        autoFitTree();
+            autoFitTree();
         }
     }
 }
