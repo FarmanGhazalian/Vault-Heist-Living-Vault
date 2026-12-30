@@ -99,7 +99,7 @@ int main(int,char** argv) {
         for(int i=1;i<=5;i++) render("Act4Level"+std::to_string(i),Act4LevelScreen(e,i));
         for(bool won:{true,false}){
             LevelResultModal result;
-            result.show(won,won?3:0,9,9,0,910,nullptr,nullptr,nullptr);
+            result.show(won,won?3:0,9,9,0,910,[]{},[]{},[]{});
             result.draw(e.window,e.theme,e.getWindowSize());
             capture(won?"Victory":"Lockdown");
         }

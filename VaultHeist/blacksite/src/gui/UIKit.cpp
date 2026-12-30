@@ -679,7 +679,20 @@ LevelResultModal::LevelResultModal()
 
 void LevelResultModal::updateLayout(const sf::Vector2f& windowSize)
 {
-	float mw = std::min(500.0f, windowSize.x * 0.9f);
+	if (won)
+    {
+        float unit = std::min(windowSize.x / 1440.f, windowSize.y / 880.f);
+        float x = windowSize.x * .065f;
+        auto place = [&](Button& button, float width) {
+            button.bounds = {{x, windowSize.y * .815f}, {width * unit, 58 * unit}};
+            x += (width + 12) * unit;
+        };
+        if (onNext) place(btnNext, 196);
+        place(btnRetry, 122);
+        place(btnBack, 158);
+        return;
+    }
+    float mw = std::min(500.0f, windowSize.x * 0.9f);
 	float mh = 350.0f;
 	float mx = std::round((windowSize.x - mw) * 0.5f);
 	float my = std::round((windowSize.y - mh) * 0.5f);
@@ -688,15 +701,7 @@ void LevelResultModal::updateLayout(const sf::Vector2f& windowSize)
 	float bh = 38.0f;
 	float gap = 12.0f;
 
-	if (won && onNext)
-	{
-		float totalBtnW = bw * 3.0f + gap * 2.0f;
-		float startBX = std::round(mx + (mw - totalBtnW) * 0.5f);
-		btnNext.bounds  = sf::FloatRect(sf::Vector2f(startBX, btnY), sf::Vector2f(bw, bh));
-		btnRetry.bounds = sf::FloatRect(sf::Vector2f(startBX + bw + gap, btnY), sf::Vector2f(bw, bh));
-		btnBack.bounds  = sf::FloatRect(sf::Vector2f(startBX + (bw + gap) * 2.0f, btnY), sf::Vector2f(bw, bh));
-	}
-	else if (!won && onReplay)
+	if (!won && onReplay)
 	{
 		float totalBtnW = bw * 3.0f + gap * 2.0f;
 		float startBX = std::round(mx + (mw - totalBtnW) * 0.5f);
@@ -859,7 +864,54 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	updateLayout(windowSize);
 
 	// Dim backdrop
-    theme.scene(target,won?"ui/win":"ui/lose",25);
+    if (won)
+    {
+        theme.scene(target, "ui/win", 0, 138);
+        float u = std::min(windowSize.x / 1440.f, windowSize.y / 880.f);
+        float x = windowSize.x * .065f;
+        float top = windowSize.y * .44f - 308*u;
+        auto label = [&](const sf::Font& font, std::string value, float size,
+                         float dx, float dy, sf::Color ink) {
+            sf::Text text(font, value, unsigned(size*u));
+            auto box = text.getLocalBounds();
+            float scale = std::min(1.f, 573*u/std::max(1.f,box.size.x));
+            text.setScale({scale,scale});
+            text.setOrigin(box.position);
+            text.setPosition({x+dx*u,top+dy*u});
+            text.setFillColor(ink);
+            target.draw(text);
+        };
+        const sf::Color ivory(249,244,228), gold(255,192,84);
+        label(theme.fontMono,"BLACKSITE   /   EXTRACTION",18,0,0,Theme::CrimsonAlarm);
+        label(theme.display,"MISSION",105,0,59,ivory);
+        label(theme.display,"ACCOMPLISHED",105,0,155,ivory);
+        for (int i=0; i<3; ++i)
+        {
+            sf::VertexArray star(sf::PrimitiveType::TriangleFan,12);
+            for (int j=0; j<12; ++j)
+            {
+                float angle = (j-1)*.62831853f-1.57079633f;
+                float r = j==0 ? 0.f : (j%2 ? 23.f : 10.f);
+                star[j].position = {x+(23+55*i+r*std::cos(angle))*u,
+                                    top+(305+r*std::sin(angle))*u};
+                star[j].color = i<stars ? gold : sf::Color(93,102,110);
+            }
+            target.draw(star);
+        }
+        label(theme.fontMono,"TOTAL SCORE",18,0,382,Theme::TextMuted);
+        label(theme.display,std::to_string(finalScore),82,0,418,ivory);
+        label(theme.fontMono,"STEPS",18,235,382,Theme::TextMuted);
+        label(theme.fontUI,std::to_string(steps)+" / "+std::to_string(optimalSteps),34,235,442,ivory);
+        label(theme.fontMono,"PENALTY",18,404,382,Theme::TextMuted);
+        label(theme.fontUI,std::to_string(penalties),34,404,442,ivory);
+        if (!leaderboardText.empty())
+            label(theme.fontMono,leaderboardText,18,0,534,gold);
+        if (onNext) btnNext.draw(target,theme);
+        btnRetry.draw(target,theme);
+        btnBack.draw(target,theme);
+        return;
+    }
+    theme.scene(target,"ui/lose",25);
 	sf::RectangleShape backdrop(windowSize);
 	backdrop.setFillColor(sf::Color(7, 8, 8, 56));
 	target.draw(backdrop);
