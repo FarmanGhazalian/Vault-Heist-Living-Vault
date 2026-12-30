@@ -1,7 +1,0 @@
-{
-  "levelId": "3.4",
-  "levelName": "Predict the Rotation",
-  "optimalSteps": 8,
-  "keys": [30, 20, 40],
-  "insertKeys": [10, 5, 50, 60, 18, 19, 65, 62]
-}
