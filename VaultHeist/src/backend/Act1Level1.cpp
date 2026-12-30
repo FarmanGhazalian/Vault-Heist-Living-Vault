@@ -5,6 +5,7 @@
 
 
 bool Level1DataLoader::getTotalNodes(const string& filePath)
+try
 {
     ifstream file(filePath);
     if (!file.is_open())
@@ -14,12 +15,17 @@ bool Level1DataLoader::getTotalNodes(const string& filePath)
     json data;
     file >> data;
     file.close();
-    LevelGenerator::processJson(data);
+    if (data.contains("generator") && !LevelGenerator::processJson(data)) return false;
     totalNodes = data["totalNodes"];
     return true;
 }
+catch (const nlohmann::json::exception&)
+{
+    return false;
+}
 
 bool Level1DataLoader::loadJSON(const string& filePath)
+try
 {
     // 1. Disk se file open karein
     ifstream file(filePath);
@@ -30,18 +36,15 @@ bool Level1DataLoader::loadJSON(const string& filePath)
     json data;
     file >> data;
     file.close();
-    LevelGenerator::processJson(data);
+    if (data.contains("generator") && !LevelGenerator::processJson(data)) return false;
 
     // 3. Metadata Extract karein
     rootId = data["rootId"];
     optimalSteps = data.contains("optimalSteps") ? data["optimalSteps"].get<int>() : 0;
     traversalType = data["traversalType"];
     totalNodes = data["totalNodes"];
-    if (rawNodes == nullptr)
-    {
-        rawNodes = new TempNodeData[totalNodes];
-    }
-
+    if (totalNodes < 1 || totalNodes > 512 || data["nodes"].size() != static_cast<size_t>(totalNodes)) return false;
+    rawNodes.resize(totalNodes);
     int i = 0;
     for (size_t idx = 0; idx < (size_t)totalNodes && idx < data["nodes"].size(); idx++) {
         const json& item = data["nodes"][idx];
@@ -55,6 +58,10 @@ bool Level1DataLoader::loadJSON(const string& filePath)
         }
     }
     return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 
@@ -101,6 +108,9 @@ bool Act1Level1::initLevel(const std::string& jsonPath)
     }
 
     TreeNode* root = BuildTree(data.rootId);
+    if (!root) return false;
+    currentIndex = 0;
+    gameTree.destroyTree();
     gameTree.setRoot(root);
     sequenceSize = data.totalNodes;
     state = LevelState(sequenceSize);
@@ -126,6 +136,7 @@ bool Act1Level1::initLevel(const std::string& jsonPath)
     {
         expectedSequence = gameTree.levelOrder();
     }
+    else return false;
     return true;
 }
 
@@ -167,8 +178,7 @@ ActionResult Act1Level1::processAction(const PlayerAction& action)
             currentIndex++;
 
             if (currentIndex >= sequenceSize) {
-                state.finished = true;
-                state.won = true;
+                if (!finishLevel(result)) return result;
                 result.message = "Traversal Complete! Level Cleared.";
             }
             else {
@@ -178,10 +188,10 @@ ActionResult Act1Level1::processAction(const PlayerAction& action)
         else
         {
             result.correct = false;
-            result.alarmDelta = 2;
-            result.penaltyPoints = 50;
+            result.alarmDelta = 1;
+            result.penaltyPoints = 0;
 
-            onMistake(2, 50);
+            onMistake(1, 0);
 
             if (state.isFull()) {
                 state.finished = true;
@@ -189,7 +199,7 @@ ActionResult Act1Level1::processAction(const PlayerAction& action)
                 result.message = "ALARM CAP REACHED! Vault Lockdown Initiated.";
             }
             else {
-                result.message = "Wrong sequence step! Alarm Increased (+2).";
+                result.message = "Wrong sequence step! Alarm Increased (+1).";
             }
         }
     }

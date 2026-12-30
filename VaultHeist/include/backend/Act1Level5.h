@@ -1,5 +1,6 @@
 #include <iostream>
 #include <fstream>
+#include <vector>
 #include <string>
 #include"nlohmann/json.hpp"
 #include"backend/ILevelLogic.h"
@@ -17,8 +18,8 @@ struct L5_data
     string levelName = "";
     int optimalSteps = 0;
     int totalNodes;
-    int* preArr;
-    int* inArr;
+    std::vector<int> preArr;
+    std::vector<int> inArr;
     
     void generate();
 };
@@ -45,7 +46,7 @@ private:
     bool areChildrenReady(TreeNode* node) const;
 
 public:
-    Act1Level5() : ILevelLogic(loader.data.optimalSteps)
+    Act1Level5() : ILevelLogic(0)
     {
         swappedCount = 0;
         swappedNodes = nullptr;

@@ -1,6 +1,7 @@
 #pragma once
 #include<iostream>
 #include <fstream>
+#include <vector>
 #include<string>
 #include"nlohmann/json.hpp"
 #include"backend/ILevelLogic.h"
@@ -21,8 +22,8 @@ struct L2_data
     int optimalSteps;
 	string traversalType;
 	int totalNodes;
-	int* preArr;
-	int* inArr;
+	std::vector<int> preArr;
+	std::vector<int> inArr;
 	L2_data()
     {
         id = 0;
@@ -57,12 +58,13 @@ public:
     BinaryTree solTree;
     int totalNodes;
     int correctlyPlacementCount;
+    std::vector<int> placedValues;
     Level2DataLoader loader;
 
     bool verifyPlacementNode(int parentVal, int direction, int placedVal);
 
 public:
-    Act1Level2() : ILevelLogic(loader.data.optimalSteps){}
+    Act1Level2() : ILevelLogic(0){}
 
     bool initLevel(const string& jsonPath);
     void onValidStep();

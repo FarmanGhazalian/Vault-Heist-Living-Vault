@@ -1,5 +1,6 @@
 #pragma once
 #include <iostream>
+#include "backend/EventLog.h"
 
 class MaxHeap
 {
@@ -8,7 +9,11 @@ private:
 	int count;
 	int heapSize;
 
+    long long comparisons = 0, swaps = 0;
 public:
+    EventLog events;
+    long long sortComparisons() const { return comparisons; }
+    long long sortSwaps() const { return swaps; }
 	MaxHeap();
 	MaxHeap(int* values, int n);
 	MaxHeap(const MaxHeap& other);

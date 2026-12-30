@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level2_4DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level2_4DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level2_4DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 	data.lo = j["lo"];
 	data.hi = j["hi"];
 
@@ -49,6 +50,10 @@ bool Level2_4DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act2Level4::Act2Level4() : ILevelLogic(0)
@@ -208,15 +213,14 @@ ActionResult Act2Level4::processAction(const PlayerAction& action)
 				collectedCount++;
 
 				result.correct = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 
 				onValidStep();
 
 				if (collectedCount >= rangeCount)
 				{
-					state.finished = true;
-					state.won = true;
+					if (!finishLevel(result)) return result;
 					result.message = "Range Raid Complete! All loot in range secured.";
 				}
 				else
@@ -235,7 +239,7 @@ ActionResult Act2Level4::processAction(const PlayerAction& action)
 		else
 		{
 			result.correct = false;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			onMistake(1, 0);

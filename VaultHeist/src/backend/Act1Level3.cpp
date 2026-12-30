@@ -5,12 +5,13 @@
 
 void L3_data::generate()
 {
-	preArr = new int[totalNodes];
-	inArr = new int[totalNodes];
+	preArr.resize(totalNodes);
+	inArr.resize(totalNodes);
 	return;
 }
 
 bool Level3DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -20,7 +21,7 @@ bool Level3DataLoader::loadJSON(const string& filePath)
 
 	json j;
 	file >> j;
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j.contains("levelId"))
 	{
@@ -34,7 +35,10 @@ bool Level3DataLoader::loadJSON(const string& filePath)
 	data.levelName = j["levelName"];
 	data.totalNodes = j["totalNodes"];
 	data.optimalSteps = j.contains("optimalSteps") ? j["optimalSteps"].get<int>() : 0;
-	data.generate();
+	if (data.totalNodes < 1 || data.totalNodes > 512 ||
+        j["inorderSequence"].size() != static_cast<size_t>(data.totalNodes) ||
+        j["preorderSequence"].size() != static_cast<size_t>(data.totalNodes)) return false;
+    data.generate();
 
 	for (int i = 0; i < data.totalNodes; i++)
 	{
@@ -47,6 +51,10 @@ bool Level3DataLoader::loadJSON(const string& filePath)
 	}
 	file.close();
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 
@@ -65,14 +73,10 @@ int Act1Level3::findIndex(int nodeVal)
 
 void Act1Level3::generate()
 {
-	actualHeight = new int[totalNodes];
-	playerHeight = new int[totalNodes];
-	for (int i = 0;i < totalNodes;i++)
-	{
-		actualHeight[i] = -1;
-		playerHeight[i] = -1;
-	}
-	return;
+    solvedCount = 0;
+    heightsPhaseDone = false;
+    actualHeight.assign(totalNodes, -1);
+    playerHeight.assign(totalNodes, -1);
 }
 
 
@@ -114,7 +118,7 @@ bool Act1Level3::initLevel(const string& jsonPath)
 		return false;
 	}
 	totalNodes = loader.data.totalNodes;
-	solTree.buildFromPreIn(loader.data.preArr, loader.data.inArr, totalNodes);
+	solTree.buildFromPreIn(loader.data.preArr.data(), loader.data.inArr.data(), totalNodes);
 	state = LevelState(totalNodes + 1);
 	generate();
 	genrateHeight();
@@ -265,9 +269,8 @@ ActionResult Act1Level3::processAction(const PlayerAction& action)
 		if (action.nodeB == actualDiameter || action.nodeB == actualDiameter + 1)
 		{
 			res.message = "Diameter Verified! Alarm Neutralized!";
-			state.finished = true;
-			state.won = true;
 			onValidStep();
+			if (!finishLevel(res)) return res;
 			res.correct = true;
 			res.accepted = true;
 		}

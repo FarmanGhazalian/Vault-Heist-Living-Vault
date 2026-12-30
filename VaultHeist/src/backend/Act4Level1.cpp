@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level4_1DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level4_1DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level4_1DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName    = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& valsArr = j["values"];
 	data.totalValues = (int)valsArr.size();
@@ -47,6 +48,10 @@ bool Level4_1DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act4Level1::Act4Level1() : ILevelLogic(0)
@@ -170,7 +175,7 @@ ActionResult Act4Level1::processAction(const PlayerAction& action)
 		if (heap.isValidSwap(action.nodeA, action.nodeB))
 		{
 			result.correct       = true;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			heap.swapValues(action.nodeA, action.nodeB);
@@ -178,8 +183,7 @@ ActionResult Act4Level1::processAction(const PlayerAction& action)
 
 			if (heap.isMaxHeap())
 			{
-				state.finished = true;
-				state.won      = true;
+				if (!finishLevel(result)) return result;
 				result.message = "Max Heap property established! Vault Activated.";
 			}
 			else
@@ -190,7 +194,7 @@ ActionResult Act4Level1::processAction(const PlayerAction& action)
 		else
 		{
 			result.correct       = false;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 			onMistake(1, 0);
 

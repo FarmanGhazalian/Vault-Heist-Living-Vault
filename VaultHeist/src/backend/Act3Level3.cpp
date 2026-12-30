@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level3_3DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level3_3DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level3_3DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName    = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& keysArr = j["keys"];
 	data.totalKeys = (int)keysArr.size();
@@ -47,6 +48,10 @@ bool Level3_3DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act3Level3::Act3Level3() : ILevelLogic(0)
@@ -72,7 +77,7 @@ bool Act3Level3::initLevel(const string& jsonPath)
 
 	for (int i = 0; i < loader.data.totalKeys; i++)
 	{
-		avl.insert(loader.data.keys[i]);
+		avl.BST::insert(loader.data.keys[i]);
 	}
 
 	avl.updateHeights();
@@ -204,7 +209,7 @@ ActionResult Act3Level3::processAction(const PlayerAction& action)
 			if (action.value == problem)
 			{
 				result.correct       = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				onValidStep();
 				phase          = 2;
@@ -244,7 +249,7 @@ ActionResult Act3Level3::processAction(const PlayerAction& action)
 			if (action.nodeA == expNode && action.direction == expDir)
 			{
 				result.correct       = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				avl.applyRotation(action.nodeA, action.direction);
 				onValidStep();
@@ -252,8 +257,7 @@ ActionResult Act3Level3::processAction(const PlayerAction& action)
 
 				if (rotIdx >= totalRotations)
 				{
-					state.finished = true;
-					state.won      = true;
+					if (!finishLevel(result)) return result;
 					result.message = "Tree balanced successfully! Level Cleared.";
 				}
 				else

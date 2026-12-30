@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level3_2DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level3_2DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level3_2DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName    = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& keysArr = j["keys"];
 	data.totalKeys = (int)keysArr.size();
@@ -47,6 +48,10 @@ bool Level3_2DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act3Level2::Act3Level2() : ILevelLogic(0)
@@ -67,7 +72,7 @@ bool Act3Level2::initLevel(const string& jsonPath)
 
 	for (int i = 0; i < loader.data.totalKeys; i++)
 	{
-		avl.insert(loader.data.keys[i]);
+		avl.BST::insert(loader.data.keys[i]);
 	}
 
 	avl.updateHeights();
@@ -163,7 +168,7 @@ ActionResult Act3Level2::processAction(const PlayerAction& action)
 			if (action.nodeA == unbalancedNodeVal)
 			{
 				result.correct       = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				onValidStep();
 				phase          = 2;
@@ -172,7 +177,7 @@ ActionResult Act3Level2::processAction(const PlayerAction& action)
 			else
 			{
 				result.correct       = false;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				onMistake(1, 0);
 
@@ -199,11 +204,10 @@ ActionResult Act3Level2::processAction(const PlayerAction& action)
 			if (action.value == storedProblem)
 			{
 				result.correct       = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				onValidStep();
-				state.finished = true;
-				state.won      = true;
+				if (!finishLevel(result)) return result;
 				result.message = "Correct rotation type! Problem Identified. Level Cleared.";
 			}
 			else

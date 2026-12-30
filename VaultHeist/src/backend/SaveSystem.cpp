@@ -7,27 +7,14 @@
 #include <filesystem>
 #include <algorithm>
 
-int SaveSystem::s_state[5][7] = {};
-bool SaveSystem::s_loaded = false;
-bool SaveSystem::s_devUnlockedAll = false;
-EndlessSaveData SaveSystem::s_endless;
-std::vector<PlayerAction> SaveSystem::s_resumes[5][7];
+thread_local int SaveSystem::s_state[5][7] = {};
+thread_local bool SaveSystem::s_loaded = false;
+thread_local bool SaveSystem::s_devUnlockedAll = false;
+thread_local EndlessSaveData SaveSystem::s_endless;
+thread_local std::vector<PlayerAction> SaveSystem::s_resumes[5][7];
 
-static const char* SAVE_FILE = "savegame.dat";
+thread_local std::filesystem::path SaveSystem::savePath = "savegame.dat";
 static const char* SAVE_MAGIC = "VAULT_SAVE_V1";
-
-static void resetInMemoryState()
-{
-    for (int a = 0; a < 5; a++)
-    {
-        for (int lv = 0; lv < 7; lv++)
-        {
-            SaveSystem::toggleUnlockAll(); // unused dummy? No, set directly below
-            break;
-        }
-        break;
-    }
-}
 
 static void clearStateArrays(int state[5][7], EndlessSaveData& endless, std::vector<PlayerAction> resumes[5][7])
 {
@@ -56,7 +43,7 @@ void SaveSystem::load()
 
 bool SaveSystem::hasSaveFile()
 {
-    std::ifstream in(SAVE_FILE);
+    std::ifstream in(savePath);
     if (!in.is_open()) return false;
     std::string header;
     if (!std::getline(in, header)) return false;
@@ -72,7 +59,7 @@ bool SaveSystem::loadFromDisk()
         s_loaded = true;
     }
 
-    std::ifstream in(SAVE_FILE);
+    std::ifstream in(savePath);
     if (!in.is_open()) return false;
 
     std::string line;
@@ -97,6 +84,7 @@ bool SaveSystem::loadFromDisk()
 
         if (tag == "CAMPAIGN")
         {
+            if (sawCampaign) return false;
             for (int a = 1; a <= 4; ++a)
             {
                 for (int lv = 1; lv <= 5; ++lv)
@@ -127,7 +115,7 @@ bool SaveSystem::loadFromDisk()
             if (tempEndless.mode == 2)
             {
                 int count = 0;
-                if (!(iss >> tempEndless.heapSize >> count) || count < 0 || tempEndless.heapSize < 0 || tempEndless.heapSize > count)
+                if (!(iss >> tempEndless.heapSize >> count) || count < 0 || count > 100000 || tempEndless.heapSize < 0 || tempEndless.heapSize > count)
                 {
                     return false;
                 }
@@ -165,19 +153,27 @@ bool SaveSystem::loadFromDisk()
             }
             tempEndless.valid = true;
         }
-        else if (tag == "RESUME")
+        else if (tag == "RESUME" || tag == "RESUME2")
         {
             int act = 0, lvl = 0, count = 0;
             if (!(iss >> act >> lvl >> count) || act < 1 || act > 4 || lvl < 1 || lvl > 5 || count < 0 || count > 2000)
             {
                 return false;
             }
+            if (!tempResumes[act][lvl].empty()) return false;
             tempResumes[act][lvl].reserve(static_cast<size_t>(count));
             for (int i = 0; i < count; ++i)
             {
                 int tp = 0, nA = 0, nB = 0, val = 0;
                 if (!(iss >> tp >> nA >> nB >> val)) return false;
                 PlayerAction actObj;
+                if (tag == "RESUME2")
+                {
+                    if (!(iss >> actObj.slot >> actObj.direction >> actObj.pathSize) ||
+                        actObj.pathSize < 0 || actObj.pathSize > MAX_PATH_SIZE) return false;
+                    for (int k = 0; k < actObj.pathSize; ++k)
+                        if (!(iss >> actObj.path[k])) return false;
+                }
                 actObj.type = tp;
                 actObj.nodeA = nA;
                 actObj.nodeB = nB;
@@ -187,7 +183,7 @@ bool SaveSystem::loadFromDisk()
         }
     }
 
-    if (!sawCampaign) return false;
+    if (in.bad() || !sawCampaign) return false;
 
     for (int a = 0; a < 5; ++a)
     {
@@ -206,7 +202,9 @@ bool SaveSystem::save()
 {
     if (!s_loaded) load();
 
-    std::ofstream out(SAVE_FILE, std::ios::trunc);
+    auto pending = savePath;
+    pending += ".tmp";
+    std::ofstream out(pending, std::ios::trunc);
     if (!out.is_open()) return false;
 
     out << SAVE_MAGIC << "\n";
@@ -243,18 +241,24 @@ bool SaveSystem::save()
         {
             if (!s_resumes[a][lv].empty())
             {
-                out << "RESUME " << a << " " << lv << " " << s_resumes[a][lv].size();
+                out << "RESUME2 " << a << " " << lv << " " << s_resumes[a][lv].size();
                 for (const auto& act : s_resumes[a][lv])
                 {
-                    out << " " << static_cast<int>(act.type) << " " << act.nodeA << " " << act.nodeB << " " << act.value;
+                    out << " " << static_cast<int>(act.type) << " " << act.nodeA << " " << act.nodeB << " " << act.value
+                        << " " << act.slot << " " << act.direction << " " << act.pathSize;
+                    for (int k = 0; k < act.pathSize; ++k) out << " " << act.path[k];
                 }
                 out << "\n";
             }
         }
     }
 
-    out.flush();
-    return out.good();
+    out.close();
+    std::error_code ec;
+    if (out) std::filesystem::rename(pending, savePath, ec);
+    if (out && !ec) return true;
+    std::filesystem::remove(pending, ec);
+    return false;
 }
 
 void SaveSystem::resetAll()
@@ -263,14 +267,14 @@ void SaveSystem::resetAll()
     s_devUnlockedAll = false;
     s_loaded = true;
     std::error_code ec;
-    std::filesystem::remove(SAVE_FILE, ec);
+    std::filesystem::remove(savePath, ec);
 }
 
 bool SaveSystem::isUnlocked(int act, int level)
 {
     if (!s_loaded) load();
     if (act < 1 || act > 4 || level < 1 || level > 5) return false;
-    return s_state[act][level] >= 0;
+    return s_devUnlockedAll || s_state[act][level] >= 0;
 }
 
 int SaveSystem::getStars(int act, int level)
@@ -285,6 +289,7 @@ void SaveSystem::setWon(int act, int level, int stars)
     if (!s_loaded) load();
     if (act < 1 || act > 4 || level < 1 || level > 5) return;
 
+    if (stars < 0 || stars > 3) return;
     if (stars > s_state[act][level])
         s_state[act][level] = stars;
 
@@ -308,20 +313,6 @@ bool SaveSystem::toggleUnlockAll()
 {
     if (!s_loaded) load();
     s_devUnlockedAll = !s_devUnlockedAll;
-    if (s_devUnlockedAll)
-    {
-        for (int a = 1; a <= 4; a++)
-        {
-            for (int lv = 1; lv <= 5; lv++)
-            {
-                if (s_state[a][lv] < 0) s_state[a][lv] = 0;
-            }
-        }
-    }
-    else
-    {
-        clearStateArrays(s_state, s_endless, s_resumes);
-    }
     return s_devUnlockedAll;
 }
 
@@ -346,8 +337,9 @@ std::string SaveSystem::serializeTree(TreeNode* root)
     return res;
 }
 
-static bool deserializeHelper(std::istringstream& iss, TreeNode*& outNode)
+static bool deserializeHelper(std::istringstream& iss, TreeNode*& outNode, int depth = 0)
 {
+    if (depth > 512) return false;
     std::string tok;
     if (!(iss >> tok)) return false;
     if (tok == "#")
@@ -367,8 +359,8 @@ static bool deserializeHelper(std::istringstream& iss, TreeNode*& outNode)
         return false;
     }
 
-    TreeNode* node = new TreeNode(val);
-    if (!deserializeHelper(iss, node->left) || !deserializeHelper(iss, node->right))
+    TreeNode* node = new TreeNode(val, val);
+    if (!deserializeHelper(iss, node->left, depth+1) || !deserializeHelper(iss, node->right, depth+1))
     {
         auto freeTree = [](auto& self, TreeNode* n) -> void {
             if (!n) return;
@@ -386,7 +378,7 @@ static bool deserializeHelper(std::istringstream& iss, TreeNode*& outNode)
 bool SaveSystem::deserializeTree(const std::string& data, int validateMode, TreeNode*& outRoot)
 {
     outRoot = nullptr;
-    if (data.empty()) return false;
+    if (validateMode < 0 || validateMode > 2 || data.empty()) return false;
 
     std::istringstream iss(data);
     TreeNode* root = nullptr;
@@ -411,8 +403,8 @@ bool SaveSystem::deserializeTree(const std::string& data, int validateMode, Tree
         if (!n) return;
         self(self, n->left);
         self(self, n->right);
-        n->height = Validator::recomputeHeight(n);
-        n->size = Validator::recomputeSize(n);
+        n->height = 1 + std::max(n->left ? n->left->height : 0, n->right ? n->right->height : 0);
+        n->size = 1 + (n->left ? n->left->size : 0) + (n->right ? n->right->size : 0);
     };
     recomputeAll(recomputeAll, root);
 
@@ -477,6 +469,9 @@ bool SaveSystem::saveResume(int act, int level, const std::vector<PlayerAction>&
 {
     if (!s_loaded) load();
     if (act < 1 || act > 4 || level < 1 || level > 5) return false;
+    if (actions.size() > 2000) return false;
+    for (const auto& action : actions)
+        if (action.pathSize < 0 || action.pathSize > MAX_PATH_SIZE) return false;
     s_resumes[act][level] = actions;
     return save();
 }

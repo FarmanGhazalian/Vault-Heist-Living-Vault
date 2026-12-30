@@ -1,5 +1,6 @@
 #pragma once
 #include<iostream>
+#include "backend/EventLog.h"
 #include"backend/TreeNode.h"
 using namespace std;
 
@@ -27,11 +28,12 @@ private:
 	TreeNode* findNodeHelper(TreeNode* root,int val);
 
 public:
+	EventLog events; // Latest operation, disabled by default.
 	void MirrorHelper(TreeNode* root);
 	BinaryTree();
 	BinaryTree(const BinaryTree& other);
 	BinaryTree& operator=(const BinaryTree& other);
-	~BinaryTree();
+	virtual ~BinaryTree();
 
 	TreeNode*& getRoot();
 

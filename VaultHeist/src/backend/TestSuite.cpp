@@ -1,4 +1,6 @@
 #include "backend/TestSuite.h"
+#include "backend/LevelGenerator.h"
+#include "backend/Act2Level5.h"
 #include "backend/SaveSystem.h"
 #include "backend/Act3Level4.h"
 #include "backend/Validator.h"
@@ -8,6 +10,9 @@
 #include "backend/MaxHeap.h"
 
 #include <iostream>
+#include <climits>
+#include <future>
+#include <mutex>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -105,128 +110,7 @@ namespace {
         return deserializeHelper(iss);
     }
 
-    // AVL full balancing insert & delete helpers for testing
-    TreeNode* avlInsertNode(AVL& avl, TreeNode* node, int key, bool& inserted)
-    {
-        if (!node)
-        {
-            inserted = true;
-            TreeNode* newNode = new TreeNode(key);
-            newNode->height = 1;
-            newNode->size = 1;
-            return newNode;
-        }
-        if (key == node->val)
-        {
-            inserted = false;
-            return node;
-        }
-        if (key < node->val)
-            node->left = avlInsertNode(avl, node->left, key, inserted);
-        else if (key > node->val)
-            node->right = avlInsertNode(avl, node->right, key, inserted);
-        else
-        {
-            inserted = false;
-            return node;
-        }
 
-        int lh = node->left ? node->left->height : 0;
-        int rh = node->right ? node->right->height : 0;
-        node->height = 1 + std::max(lh, rh);
-        node->size = avl.getSize(node->left) + avl.getSize(node->right) + 1;
-
-        int balance = lh - rh;
-
-        // LL
-        if (balance > 1 && node->left && key < node->left->val)
-        {
-            return avl.rightRotate(node);
-        }
-        // RR
-        if (balance < -1 && node->right && key > node->right->val)
-            return avl.leftRotate(node);
-        // LR
-        if (balance > 1 && node->left && key > node->left->val)
-        {
-            node->left = avl.leftRotate(node->left);
-            return avl.rightRotate(node);
-        }
-        // RL
-        if (balance < -1 && node->right && key < node->right->val)
-        {
-            node->right = avl.rightRotate(node->right);
-            return avl.leftRotate(node);
-        }
-
-        return node;
-    }
-
-    TreeNode* avlDeleteNode(AVL& avl, TreeNode* root, int key, bool& deleted)
-    {
-        if (!root)
-        {
-            deleted = false;
-            return root;
-        }
-
-        if (key < root->val)
-            root->left = avlDeleteNode(avl, root->left, key, deleted);
-        else if (key > root->val)
-            root->right = avlDeleteNode(avl, root->right, key, deleted);
-        else
-        {
-            deleted = true;
-            if (!root->left || !root->right)
-            {
-                TreeNode* temp = root->left ? root->left : root->right;
-                if (!temp)
-                {
-                    delete root;
-                    return nullptr;
-                }
-                else
-                {
-                    *root = *temp;
-                    delete temp;
-                }
-            }
-            else
-            {
-                TreeNode* temp = root->right;
-                while (temp->left) temp = temp->left;
-                root->val = temp->val;
-                root->right = avlDeleteNode(avl, root->right, temp->val, deleted);
-            }
-        }
-
-        if (!root) return nullptr;
-
-        root->height = 1 + std::max(avl.height(root->left), avl.height(root->right));
-        root->size = avl.getSize(root->left) + avl.getSize(root->right) + 1;
-
-        int balance = avl.getBalance(root);
-
-        if (balance > 1 && avl.getBalance(root->left) >= 0)
-            return avl.rightRotate(root);
-
-        if (balance > 1 && avl.getBalance(root->left) < 0)
-        {
-            root->left = avl.leftRotate(root->left);
-            return avl.rightRotate(root);
-        }
-
-        if (balance < -1 && avl.getBalance(root->right) <= 0)
-            return avl.leftRotate(root);
-
-        if (balance < -1 && avl.getBalance(root->right) > 0)
-        {
-            root->right = avl.rightRotate(root->right);
-            return avl.leftRotate(root);
-        }
-
-        return root;
-    }
 }
 
 static void testBinaryTree()
@@ -416,6 +300,9 @@ static void testBST()
 
     // 6. Delete cases
     // Delete missing key
+    bst.events.enabled = true;
+    CHECK(bst.search(50) && bst.events.getCount() > 0 && !bst.search(999), "BST search records comparisons");
+    CHECK(bst.kthSmallest(1) == minNode && !bst.kthSmallest(0) && !bst.kthSmallest(999), "BST select bounds");
     CHECK(!bst.remove(999), "BST delete missing key returns false");
 
     // Delete leaf (20)
@@ -442,6 +329,15 @@ static void testBST()
 static void testAVL()
 {
     logHeader("AVLTree");
+    AVL ordered;
+    ordered.events.enabled = true;
+    for (int key : {INT_MIN, 0, INT_MAX}) ordered.insert(key);
+    CHECK(ordered.lastRotations() == 1 && ordered.events.getCount() > 0, "AVL rotation recorded");
+    CHECK(ordered.rank(0) == 2 && ordered.rank(INT_MAX) == 3, "Inclusive rank");
+    CHECK(ordered.countInRange(INT_MIN, INT_MAX) == 3 && ordered.countInRange(1,0) == 0, "Range limits");
+    CHECK(Validator::isAVL(ordered.getRoot()), "Extreme integer keys");
+    ordered.getRoot()->size++;
+    CHECK(!Validator::isAVL(ordered.getRoot()), "Invalid subtree size detected");
 
     AVL avl;
 
@@ -449,9 +345,9 @@ static void testAVL()
     {
         AVL llTree;
         bool ins = false;
-        llTree.getRoot() = avlInsertNode(llTree, llTree.getRoot(), 30, ins);
-        llTree.getRoot() = avlInsertNode(llTree, llTree.getRoot(), 20, ins);
-        llTree.getRoot() = avlInsertNode(llTree, llTree.getRoot(), 10, ins);
+        ins = llTree.insert(30);
+        ins = llTree.insert(20);
+        ins = llTree.insert(10);
 
         CHECK(llTree.getRoot()->val == 20, "LL rotation root == 20");
         CHECK(llTree.getRoot()->left->val == 10 && llTree.getRoot()->right->val == 30, "LL rotation children (10, 30)");
@@ -462,9 +358,9 @@ static void testAVL()
     {
         AVL rrTree;
         bool ins = false;
-        rrTree.getRoot() = avlInsertNode(rrTree, rrTree.getRoot(), 10, ins);
-        rrTree.getRoot() = avlInsertNode(rrTree, rrTree.getRoot(), 20, ins);
-        rrTree.getRoot() = avlInsertNode(rrTree, rrTree.getRoot(), 30, ins);
+        ins = rrTree.insert(10);
+        ins = rrTree.insert(20);
+        ins = rrTree.insert(30);
 
         CHECK(rrTree.getRoot()->val == 20, "RR rotation root == 20");
         CHECK(rrTree.getRoot()->left->val == 10 && rrTree.getRoot()->right->val == 30, "RR rotation children (10, 30)");
@@ -475,9 +371,9 @@ static void testAVL()
     {
         AVL lrTree;
         bool ins = false;
-        lrTree.getRoot() = avlInsertNode(lrTree, lrTree.getRoot(), 30, ins);
-        lrTree.getRoot() = avlInsertNode(lrTree, lrTree.getRoot(), 10, ins);
-        lrTree.getRoot() = avlInsertNode(lrTree, lrTree.getRoot(), 20, ins);
+        ins = lrTree.insert(30);
+        ins = lrTree.insert(10);
+        ins = lrTree.insert(20);
 
         CHECK(lrTree.getRoot()->val == 20, "LR rotation root == 20");
         CHECK(lrTree.getRoot()->left->val == 10 && lrTree.getRoot()->right->val == 30, "LR rotation children (10, 30)");
@@ -488,9 +384,9 @@ static void testAVL()
     {
         AVL rlTree;
         bool ins = false;
-        rlTree.getRoot() = avlInsertNode(rlTree, rlTree.getRoot(), 10, ins);
-        rlTree.getRoot() = avlInsertNode(rlTree, rlTree.getRoot(), 30, ins);
-        rlTree.getRoot() = avlInsertNode(rlTree, rlTree.getRoot(), 20, ins);
+        ins = rlTree.insert(10);
+        ins = rlTree.insert(30);
+        ins = rlTree.insert(20);
 
         CHECK(rlTree.getRoot()->val == 20, "RL rotation root == 20");
         CHECK(rlTree.getRoot()->left->val == 10 && rlTree.getRoot()->right->val == 30, "RL rotation children (10, 30)");
@@ -504,10 +400,10 @@ static void testAVL()
         // Build tree where deleting 10 causes right rotation at root, and left child has BF = 0
         int vals[] = {30, 20, 40, 15, 25};
         for (int v : vals)
-            delTree.getRoot() = avlInsertNode(delTree, delTree.getRoot(), v, ins);
+            ins = delTree.insert(v);
 
         bool del = false;
-        delTree.getRoot() = avlDeleteNode(delTree, delTree.getRoot(), 40, del);
+        del = delTree.remove(40);
         CHECK(del, "Deleted key 40");
         CHECK(Validator::isAVL(delTree.getRoot()), "AVL balanced after deletion causing rotation (heavy child BF=0)");
     }
@@ -530,7 +426,7 @@ static void testAVL()
             if (action < 2)
             {
                 bool inserted = false;
-                randomTree.getRoot() = avlInsertNode(randomTree, randomTree.getRoot(), val, inserted);
+                inserted = randomTree.insert(val);
                 if (inserted)
                 {
                     sortedArr.push_back(val);
@@ -544,7 +440,7 @@ static void testAVL()
                     int delIdx = rng() % sortedArr.size();
                     int delVal = sortedArr[delIdx];
                     bool deleted = false;
-                    randomTree.getRoot() = avlDeleteNode(randomTree, randomTree.getRoot(), delVal, deleted);
+                    deleted = randomTree.remove(delVal);
                     if (deleted)
                     {
                         sortedArr.erase(sortedArr.begin() + delIdx);
@@ -565,7 +461,7 @@ static void testAVL()
                 {
                     int k = (rng() % sortedArr.size()) + 1;
                     TreeNode* kth = randomTree.findKth(k);
-                    if (!kth || kth->val != sortedArr[k - 1])
+                    if (!kth || kth->val != sortedArr[k - 1] || randomTree.rank(kth->val) != k)
                     {
                         rankAgree = false;
                     }
@@ -576,7 +472,7 @@ static void testAVL()
         CHECK(allBalanced, "AVL isBalanced maintained across 200 random operations");
         CHECK(allHeightsValid, "AVL stored heights match recomputed heights");
         CHECK(allSizesValid, "AVL stored sizes match recomputed sizes");
-        CHECK(rankAgree, "AVL findKth agrees with sorted reference array");
+        CHECK(rankAgree, "AVL findKth and rank agree with sorted reference array");
     }
 
     // 7. Duplicates rejected & empty / single node
@@ -586,12 +482,12 @@ static void testAVL()
         CHECK(Validator::isAVL(edgeTree.getRoot()), "Empty AVL is valid");
 
         bool ins = false;
-        edgeTree.getRoot() = avlInsertNode(edgeTree, edgeTree.getRoot(), 10, ins);
+        ins = edgeTree.insert(10);
         CHECK(ins, "Single node inserted");
         CHECK(edgeTree.getRoot()->val == 10, "Single node root == 10");
         CHECK(Validator::isAVL(edgeTree.getRoot()), "Single node AVL valid");
 
-        edgeTree.getRoot() = avlInsertNode(edgeTree, edgeTree.getRoot(), 10, ins);
+        ins = edgeTree.insert(10);
         CHECK(!ins, "Duplicate key 10 rejected");
     }
 }
@@ -702,7 +598,7 @@ static void testMaxHeap()
     }
 }
 
-static void testSaveAndLoad()
+static void testSaveAndLoad(const std::filesystem::path& path)
 {
     logHeader("Save and load");
 
@@ -808,7 +704,8 @@ static void testSaveAndLoad()
         CHECK(SaveSystem::hasSaveFile(), "SaveSystem::setWon creates savegame.dat");
 
         SaveSystem::toggleUnlockAll(); // mutate memory
-        SaveSystem::toggleUnlockAll(); // clear memory
+        SaveSystem::toggleUnlockAll();
+        CHECK(SaveSystem::getStars(1, 1) == 3 && !SaveSystem::isUnlocked(4, 5), "Dev unlock preserves progress");
         bool loadedOk = SaveSystem::loadFromDisk();
         CHECK(loadedOk && SaveSystem::getStars(1, 1) == 3 && SaveSystem::getStars(1, 2) == 2 && SaveSystem::isUnlocked(1, 3),
               "SaveSystem campaign save/load preserves stars and unlocks");
@@ -827,12 +724,12 @@ static void testSaveAndLoad()
 
         // Corrupt & empty file safety
         {
-            std::ofstream bad("savegame.dat", std::ios::trunc);
+            std::ofstream bad(path, std::ios::trunc);
             bad << "CORRUPT_GARBAGE_DATA\n1 2 3\n";
         }
         CHECK(!SaveSystem::loadFromDisk(), "SaveSystem rejects corrupt savegame.dat safely");
         {
-            std::ofstream emptyF("savegame.dat", std::ios::trunc);
+            std::ofstream emptyF(path, std::ios::trunc);
         }
         CHECK(!SaveSystem::loadFromDisk(), "SaveSystem rejects empty savegame.dat safely");
 
@@ -841,6 +738,7 @@ static void testSaveAndLoad()
         std::vector<PlayerAction> acts;
         PlayerAction a1; a1.type = CHOOSE_CASE; a1.value = 4; // NONE
         PlayerAction a2; a2.type = CHOOSE_CASE; a2.value = 0; // LL
+        a1.slot = 7; a1.direction = 1; a1.pathSize = 1; a1.path[0] = 30;
         acts.push_back(a1); acts.push_back(a2);
         SaveSystem::saveResume(3, 4, acts);
 
@@ -848,9 +746,29 @@ static void testSaveAndLoad()
         CHECK(SaveSystem::loadFromDisk() && SaveSystem::loadResume(3, 4, loadedActs) && loadedActs.size() == 2,
               "SaveSystem action-list resume round-trip");
 
+        CHECK(!loadedActs.empty() && loadedActs[0].direction == 1 && loadedActs[0].slot == 7 &&
+              loadedActs[0].pathSize == 1 && loadedActs[0].path[0] == 30, "Resume preserves direction, slot and path");
+        auto bossPath = path.parent_path() / "boss.json";
+        std::ofstream(bossPath) << R"({"levelId":"2.5","levelName":"Boss","optimalSteps":9,"seed":42,"generator":{"type":"act2_bst","count":7,"shape":"skewed","targetCount":2}})";
+        Act2Level5 boss;
+        bool playable = boss.initLevel(bossPath.string()) && boss.getTotalTargets() == 2;
+        std::filesystem::remove(bossPath);
+        for (int i = 0; playable && !boss.isFinished() && i < 32; ++i)
+        {
+            auto n = boss.getTreeRoot();
+            for (int d = 0; n && d < boss.getCurrentPathIndex(); ++d) n = n->right;
+            PlayerAction move;
+            move.nodeA = n ? n->val : -1;
+            playable = boss.processAction(move).correct;
+        }
+        CHECK(playable && boss.isWon(), "Seeded corridor challenge completes both targets");
         Act3Level4 orig, resumed;
-        orig.initLevel("levels/Act3Level4.json");
-        resumed.initLevel("levels/Act3Level4.json");
+        auto fixture = path.parent_path() / "Act3Level4.json";
+        std::ofstream(fixture) << R"({"levelId":"3.4","levelName":"Resume","optimalSteps":3,"keys":[30,20,40],"insertKeys":[10,5,50]})";
+        bool ready = orig.initLevel(fixture.string()) && resumed.initLevel(fixture.string());
+        std::filesystem::remove(fixture);
+        CHECK(ready, "Resume level fixture loaded");
+        if (!ready) { SaveSystem::resetAll(); return; }
         for (const auto& act : acts) orig.processAction(act);
         for (const auto& act : loadedActs) resumed.processAction(act);
         CHECK(orig.state.steps == resumed.state.steps && orig.state.alarm == resumed.state.alarm &&
@@ -866,6 +784,8 @@ static void testSaveAndLoad()
 
 bool TestSuite::runAll(const std::string& reportPath, int* outPassed, int* outFailed)
 {
+    static std::mutex suiteMutex;
+    std::lock_guard<std::mutex> lock(suiteMutex);
     g_passCount = 0;
     g_failCount = 0;
 
@@ -882,7 +802,48 @@ bool TestSuite::runAll(const std::string& reportPath, int* outPassed, int* outFa
     testBST();
     testAVL();
     testMaxHeap();
-    testSaveAndLoad();
+    auto challenge = nlohmann::json::parse(R"({"levelId":"3.3","generator":{"type":"act3_avl","targetCase":"RR","count":3}})");
+    bool generated = LevelGenerator::processJson(challenge);
+    AVL puzzle;
+    for (int key : challenge["keys"]) puzzle.BST::insert(key);
+    puzzle.updateHeights();
+    CHECK(generated && puzzle.getProblem(puzzle.findUnbalancedNode()) >= 2, "Double rotation puzzle starts unbalanced");
+    auto deletion = nlohmann::json::parse(R"({"generator":{"type":"act2_bst","initialCount":7,"deleteCount":3}})");
+    bool allCases = LevelGenerator::processJson(deletion);
+    BST tree;
+    for (int key : deletion["initialKeys"]) tree.insert(key);
+    int kind = 0;
+    for (int key : deletion["deleteKeys"])
+    {
+        if (tree.deleteCase(key) != kind++ || !tree.remove(key)) allCases = false;
+    }
+    CHECK(allCases && kind == 3, "Deletion puzzle covers leaf, single child and two children");
+    auto invalid = nlohmann::json::parse(R"({"generator":{"type":"act4_heap","condition":"already_heap","count":7,"minValue":1,"maxValue":2}})");
+    CHECK(!LevelGenerator::processJson(invalid), "Reject impossible unique heap input");
+    int values[] = {2, 9, 3, 1};
+    MaxHeap heap(values, 4);
+    heap.events.enabled = true;
+    heap.siftDown(-1, 4);
+    heap.siftUp(4);
+    heap.heapSort();
+    CHECK(heap.isSorted() && heap.sortSwaps() > 0 && heap.sortComparisons() > 0, "Heap sort counters and bounds");
+    CHECK(heap.events.getAt(heap.events.getCount()-1).type == EV_HEAP_SORT_COMPLETE, "Heap completion event");
+    LevelState alarm(2);
+    alarm.addStep();
+    alarm.reduceCapacity(4);
+    CHECK(alarm.finished && !alarm.won && alarm.remaining() == 0, "Reduced capacity triggers failure");
+    // The worker has its own SaveSystem cache and never changes the process working directory.
+    std::async(std::launch::async, [] {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        auto temp = fs::temp_directory_path(ec);
+        if (ec) { CHECK(false, "Temporary save location"); return; }
+        auto dir = temp / ("vault-test-" + std::to_string(std::random_device{}()));
+        if (!fs::create_directory(dir, ec)) { CHECK(false, "Isolated save directory"); return; }
+        SaveSystem::savePath = dir / "savegame.dat";
+        testSaveAndLoad(SaveSystem::savePath);
+        fs::remove(dir, ec);
+    }).get();
 
     std::string summary = "Tests: " + std::to_string(g_passCount) + " passed, " + std::to_string(g_failCount) + " failed.";
     std::cout << "\n" << summary << "\n";
@@ -896,5 +857,5 @@ bool TestSuite::runAll(const std::string& reportPath, int* outPassed, int* outFa
     if (outPassed) *outPassed = g_passCount;
     if (outFailed) *outFailed = g_failCount;
 
-    return (g_failCount == 0);
+    return g_failCount == 0 && !reportFile.fail();
 }

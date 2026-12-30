@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level2_1DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level2_1DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -30,7 +31,7 @@ bool Level2_1DataLoader::loadJSON(const string& filePath)
 
 	data.levelName = j["levelName"];
 	data.target = j["target"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& keysArr = j["keys"];
 	data.totalKeys = (int)keysArr.size();
@@ -48,6 +49,10 @@ bool Level2_1DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act2Level1::Act2Level1() : ILevelLogic(0)
@@ -190,7 +195,7 @@ ActionResult Act2Level1::processAction(const PlayerAction& action)
 		if (currentIndex < pathLength && action.nodeA == expectedPath[currentIndex])
 		{
 			result.correct = true;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			onValidStep();
@@ -198,8 +203,7 @@ ActionResult Act2Level1::processAction(const PlayerAction& action)
 
 			if (currentIndex >= pathLength)
 			{
-				state.finished = true;
-				state.won = true;
+				if (!finishLevel(result)) return result;
 				result.message = "Target Key Found! Search Heist Cleared.";
 			}
 			else
@@ -210,7 +214,7 @@ ActionResult Act2Level1::processAction(const PlayerAction& action)
 		else
 		{
 			result.correct = false;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			onMistake(1, 0);

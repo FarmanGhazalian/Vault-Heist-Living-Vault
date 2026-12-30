@@ -4,6 +4,9 @@
 class AVL : public BST
 {
 private:
+    int rotations = 0;
+    TreeNode* mutate(TreeNode* node, int key, bool deleting, bool& changed);
+    TreeNode* balanceNode(TreeNode* node);
 	int max(int a, int b);
 	void countUnbalancedHelper(TreeNode* node, int& count);
 	void getUnbalancedHelper(TreeNode* node, int* arr, int& index);
@@ -12,6 +15,11 @@ private:
 	TreeNode* applyRotationHelper(TreeNode* current, int pivotValue, int direction);
 
 public:
+    bool insert(int key) override;
+    bool remove(int key) override;
+    int lastRotations() const { return rotations; }
+    int rank(int key);
+    int countInRange(int lo, int hi);
 	AVL() : BST() {}
 	~AVL() {}
 
@@ -34,4 +42,5 @@ public:
 
 	void updateSizes();
 	TreeNode* findKth(int k);
+    TreeNode* kthSmallest(int k) override { return findKth(k); }
 };

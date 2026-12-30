@@ -1,33 +1,53 @@
 #include "backend/BST.h"
+#include <vector>
 
-TreeNode* BST::insertHelper(TreeNode* node, int key, bool& inserted)
+TreeNode** BST::locate(int key)
 {
-	if (node == NULL)
-	{
-		inserted = true;
-		return new TreeNode(key, key);
-	}
-	if (key < node->val)
-	{
-		node->left = insertHelper(node->left, key, inserted);
-	}
-	else if (key > node->val)
-	{
-		node->right = insertHelper(node->right, key, inserted);
-	}
-	else
-	{
-		inserted = false;
-	}
-	return node;
+    events.clear();
+    auto link = &getRoot();
+    while (*link)
+    {
+        auto node = *link;
+        if (events.enabled) events.add(EV_COMPARE, node->val, -1, key,
+            key == node->val ? CMP_EQUAL : key < node->val ? CMP_LESS : CMP_GREATER);
+        if (key == node->val) break;
+        link = key < node->val ? &node->left : &node->right;
+    }
+    return link;
+}
+
+TreeNode* BST::search(int key)
+{
+    return *locate(key);
+}
+
+TreeNode* BST::kthSmallest(int k)
+{
+    if (k <= 0) return nullptr;
+    std::vector<TreeNode*> path;
+    TreeNode* n = getRoot();
+    while (n || !path.empty())
+    {
+        while (n)
+        {
+            path.push_back(n);
+            n = n->left;
+        }
+        n = path.back();
+        path.pop_back();
+        if (--k == 0) return n;
+        n = n->right;
+    }
+    return nullptr;
 }
 
 bool BST::insert(int key)
 {
-	bool inserted = false;
-	TreeNode*& r = getRoot();
-	r = insertHelper(r, key, inserted);
-	return inserted;
+    auto link = locate(key);
+    if (*link) return false;
+    *link = new TreeNode(key, key);
+    events.add(EV_INSERT, key, -1, key);
+    return true;
 }
 
 TreeNode* BST::findMin(TreeNode* node) const
@@ -54,7 +74,7 @@ TreeNode* BST::inorderSuccessor(TreeNode* node)
 
 int BST::deleteCase(int key)
 {
-	TreeNode* node = findNode(key);
+	TreeNode* node = search(key);
 	if (node == NULL)
 	{
 		return -1;
@@ -70,55 +90,24 @@ int BST::deleteCase(int key)
 	return 1;
 }
 
-TreeNode* BST::removeHelper(TreeNode* node, int key, bool& removed)
-{
-	if (node == NULL)
-	{
-		return NULL;
-	}
-
-	if (key < node->val)
-	{
-		node->left = removeHelper(node->left, key, removed);
-	}
-	else if (key > node->val)
-	{
-		node->right = removeHelper(node->right, key, removed);
-	}
-	else
-	{
-		removed = true;
-		if (node->left == NULL && node->right == NULL)
-		{
-			delete node;
-			return NULL;
-		}
-		if (node->left == NULL)
-		{
-			TreeNode* temp = node->right;
-			delete node;
-			return temp;
-		}
-		if (node->right == NULL)
-		{
-			TreeNode* temp = node->left;
-			delete node;
-			return temp;
-		}
-		TreeNode* succ = findMin(node->right);
-		node->val = succ->val;
-		node->NodeId = succ->NodeId;
-		node->right = removeHelper(node->right, succ->val, removed);
-	}
-	return node;
-}
-
 bool BST::remove(int key)
 {
-	bool removed = false;
-	TreeNode*& r = getRoot();
-	r = removeHelper(r, key, removed);
-	return removed;
+    auto link = locate(key);
+    if (!*link) return false;
+    if ((*link)->left && (*link)->right)
+    {
+        auto target = *link;
+        link = &target->right;
+        while ((*link)->left) link = &(*link)->left;
+        events.add(EV_SWAP_VALUE, key, (*link)->val, -1, -1, -1, -1, key, (*link)->val);
+        target->val = (*link)->val;
+        target->NodeId = (*link)->NodeId;
+    }
+    auto removed = *link;
+    *link = removed->left ? removed->left : removed->right;
+    events.add(EV_UNLINK, removed->val, *link ? (*link)->val : -1, removed->val);
+    delete removed;
+    return true;
 }
 
 int BST::countRangeHelper(TreeNode* node, int lo, int hi) const

@@ -1,3 +1,4 @@
+#include <climits>
 #include "backend/AVL.h"
 
 int AVL::max(int a, int b)
@@ -47,7 +48,10 @@ int AVL::getBalance(TreeNode* N)
 
 TreeNode* AVL::rightRotate(TreeNode* z)
 {
-	TreeNode* y = z->left;
+	if (!z || !z->left) return z;
+    ++rotations;
+    events.add(EV_ROTATE, z->val, z->left->val, -1, -1, -1, -1, -1, -1, ROT_LL);
+    TreeNode* y = z->left;
 	TreeNode* T3 = y->right;
 
 	// Perform rotation
@@ -68,7 +72,10 @@ TreeNode* AVL::rightRotate(TreeNode* z)
 
 TreeNode* AVL::leftRotate(TreeNode* z)
 {
-	TreeNode* y = z->right;
+	if (!z || !z->right) return z;
+    ++rotations;
+    events.add(EV_ROTATE, z->val, z->right->val, -1, -1, -1, -1, -1, -1, ROT_RR);
+    TreeNode* y = z->right;
 	TreeNode* T2 = y->left;
 
 	// Perform rotation
@@ -266,4 +273,95 @@ TreeNode* AVL::applyRotationHelper(TreeNode* current, int pivotValue, int direct
 void AVL::applyRotation(int pivotValue, int direction)
 {
 	getRoot() = applyRotationHelper(getRoot(), pivotValue, direction);
+}
+
+TreeNode* AVL::balanceNode(TreeNode* n)
+{
+    n->height = 1 + max(height(n->left), height(n->right));
+    n->size = 1 + getSize(n->left) + getSize(n->right);
+    if (getBalance(n) > 1)
+    {
+        if (getBalance(n->left) < 0) n->left = leftRotate(n->left);
+        return rightRotate(n);
+    }
+    if (getBalance(n) < -1)
+    {
+        if (getBalance(n->right) > 0) n->right = rightRotate(n->right);
+        return leftRotate(n);
+    }
+    return n;
+}
+
+TreeNode* AVL::mutate(TreeNode* n, int key, bool deleting, bool& changed)
+{
+    if (!n)
+    {
+        if (deleting) return nullptr;
+        changed = true;
+        events.add(EV_INSERT, key, -1, key);
+        return new TreeNode(key, key);
+    }
+    events.add(EV_COMPARE, n->val, -1, key,
+        key == n->val ? CMP_EQUAL : key < n->val ? CMP_LESS : CMP_GREATER);
+    if (key < n->val) n->left = mutate(n->left, key, deleting, changed);
+    else if (key > n->val) n->right = mutate(n->right, key, deleting, changed);
+    else if (!deleting) return n;
+    else if (!n->left || !n->right)
+    {
+        changed = true;
+        auto child = n->left ? n->left : n->right;
+        events.add(EV_UNLINK, key, child ? child->val : -1, key);
+        delete n;
+        return child;
+    }
+    else
+    {
+        auto successor = n->right;
+        while (successor->left) successor = successor->left;
+        events.add(EV_SWAP_VALUE, key, successor->val, -1, -1, -1, -1, key, successor->val);
+        n->val = successor->val;
+        n->NodeId = successor->NodeId;
+        n->right = mutate(n->right, n->val, true, changed);
+    }
+    return changed ? balanceNode(n) : n;
+}
+
+bool AVL::insert(int key)
+{
+    events.clear();
+    rotations = 0;
+    bool changed = false;
+    getRoot() = mutate(getRoot(), key, false, changed);
+    return changed;
+}
+
+bool AVL::remove(int key)
+{
+    events.clear();
+    rotations = 0;
+    bool changed = false;
+    getRoot() = mutate(getRoot(), key, true, changed);
+    return changed;
+}
+
+int AVL::rank(int key)
+{
+    int result = 0;
+    auto node = getRoot();
+    while (node)
+    {
+        if (key < node->val) node = node->left;
+        else
+        {
+            result += getSize(node->left) + 1;
+            node = node->right;
+        }
+    }
+    return result;
+}
+
+int AVL::countInRange(int lo, int hi)
+{
+    if (hi < lo) return 0;
+    return rank(hi) - (lo == INT_MIN ? 0 : rank(lo - 1));
 }

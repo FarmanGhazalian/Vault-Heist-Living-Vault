@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level3_4DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level3_4DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level3_4DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName    = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& baseArr      = j["keys"];
 	data.totalBaseKeys = (int)baseArr.size();
@@ -63,6 +64,10 @@ bool Level3_4DataLoader::loadJSON(const string& filePath)
 
 	return true;
 }
+catch (const nlohmann::json::exception&)
+{
+    return false;
+}
 
 Act3Level4::Act3Level4() : ILevelLogic(0)
 {
@@ -90,7 +95,7 @@ void Act3Level4::computeExpectedAnswer()
 
 	AVL probe;
 	probe.getRoot() = cloneSubtree(avl.getRoot());
-	probe.insert(loader.data.insertKeys[currentRound]);
+	probe.BST::insert(loader.data.insertKeys[currentRound]);
 	probe.updateHeights();
 
 	TreeNode* unbalanced = probe.findUnbalancedNode();
@@ -103,34 +108,6 @@ void Act3Level4::computeExpectedAnswer()
 void Act3Level4::performRealAvlInsertAndBalance(int key)
 {
 	avl.insert(key);
-	avl.updateHeights();
-
-	TreeNode* unbalanced = avl.findUnbalancedNode();
-	if (unbalanced != NULL)
-	{
-		int prob = avl.getProblem(unbalanced);
-		if (prob == 0) // LL
-		{
-			avl.applyRotation(unbalanced->val, 1);
-		}
-		else if (prob == 1) // RR
-		{
-			avl.applyRotation(unbalanced->val, 0);
-		}
-		else if (prob == 2) // LR
-		{
-			if (unbalanced->left) avl.applyRotation(unbalanced->left->val, 0);
-			avl.applyRotation(unbalanced->val, 1);
-		}
-		else if (prob == 3) // RL
-		{
-			if (unbalanced->right) avl.applyRotation(unbalanced->right->val, 1);
-			avl.applyRotation(unbalanced->val, 0);
-		}
-	}
-
-	avl.updateHeights();
-	avl.updateSizes();
 }
 
 bool Act3Level4::initLevel(const string& jsonPath)
@@ -255,8 +232,7 @@ ActionResult Act3Level4::processAction(const PlayerAction& action)
 		}
 		else if (currentRound >= loader.data.totalInsertKeys)
 		{
-			state.finished = true;
-			state.won      = true;
+			if (!finishLevel(result)) return result;
 			result.message = isRight ? "All predictions complete! Level Cleared." : "Final round complete. Level Cleared.";
 		}
 		else

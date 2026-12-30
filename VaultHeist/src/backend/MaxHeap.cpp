@@ -2,6 +2,7 @@
 
 MaxHeap::MaxHeap()
 {
+    events.enabled = false;
 	data = NULL;
 	count = 0;
 	heapSize = 0;
@@ -9,7 +10,9 @@ MaxHeap::MaxHeap()
 
 MaxHeap::MaxHeap(int* values, int n)
 {
-	count = n;
+	events.enabled = false;
+    if (!values || n < 0) n = 0;
+    count = n;
 	heapSize = n;
 	if (n > 0 && values != NULL)
 	{
@@ -25,7 +28,7 @@ MaxHeap::MaxHeap(int* values, int n)
 	}
 }
 
-MaxHeap::MaxHeap(const MaxHeap& other)
+MaxHeap::MaxHeap(const MaxHeap& other) : comparisons(other.comparisons), swaps(other.swaps), events(other.events)
 {
 	count = other.count;
 	heapSize = other.heapSize;
@@ -47,6 +50,9 @@ MaxHeap& MaxHeap::operator=(const MaxHeap& other)
 {
 	if (this != &other)
 	{
+        comparisons = other.comparisons;
+        swaps = other.swaps;
+        events = other.events;
 		if (data != NULL)
 		{
 			delete[] data;
@@ -105,24 +111,24 @@ void MaxHeap::swapValues(int i, int j)
 	{
 		return;
 	}
-	int temp = data[i];
+	++swaps;
+    events.add(EV_HEAP_SWAP, i, j, -1, -1, -1, -1, data[i], data[j]);
+    int temp = data[i];
 	data[i] = data[j];
 	data[j] = temp;
 }
 
 void MaxHeap::siftDown(int i, int size)
 {
-	if (data == NULL)
-	{
-		return;
-	}
-
-	while (true)
+	if (!data || i < 0 || i >= size || size > count) return;
+    events.add(EV_HEAPIFY_START, i, size);
+    while (i < size / 2)
 	{
 		int largest = i;
 		int left = 2 * i + 1;
 		int right = 2 * i + 2;
 
+		comparisons += 1 + (right < size);
 		if (left < size && data[left] > data[largest])
 		{
 			largest = left;
@@ -142,11 +148,12 @@ void MaxHeap::siftDown(int i, int size)
 			break;
 		}
 	}
+    events.add(EV_HEAPIFY_DONE, i, size);
 }
 
 void MaxHeap::siftUp(int i)
 {
-	if (data == NULL)
+	if (!data || i < 0 || i >= heapSize)
 	{
 		return;
 	}
@@ -168,6 +175,9 @@ void MaxHeap::siftUp(int i)
 
 void MaxHeap::buildMaxHeap()
 {
+    events.clear();
+    events.add(EV_HEAP_BUILD, count);
+    heapSize = count;
 	if (data == NULL || count <= 1)
 	{
 		return;
@@ -186,7 +196,9 @@ int MaxHeap::extractMax()
 		return -1;
 	}
 
-	int maxVal = data[0];
+	events.clear();
+    int maxVal = data[0];
+    events.add(EV_EXTRACT_MAX, 0, heapSize - 1, maxVal);
 	swapValues(0, heapSize - 1);
 	heapSize--;
 	siftDown(0, heapSize);
@@ -196,19 +208,19 @@ int MaxHeap::extractMax()
 
 void MaxHeap::heapSort()
 {
-	if (data == NULL || count <= 1)
-	{
-		return;
-	}
+    comparisons = swaps = 0;
 
 	buildMaxHeap();
 
 	for (int i = count - 1; i > 0; i--)
 	{
 		swapValues(0, i);
+        events.add(EV_MARK_SORTED, i);
+        events.add(EV_HEAP_SIZE_CHANGE, i);
 		siftDown(0, i);
 	}
 	heapSize = 0;
+    events.add(EV_HEAP_SORT_COMPLETE);
 }
 
 bool MaxHeap::isMaxHeap() const

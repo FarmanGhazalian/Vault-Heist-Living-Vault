@@ -33,8 +33,8 @@ struct PlayerAction
     int nodeB = -1;              // Doosra Room ID (agar chahiye ho)
     int value = 0;               // Extra numbers (height/diameter)
     int slot = -1;              // Slot number
-    int direction;
-    int path[MAX_PATH_SIZE];     // Normal array (bina vector ke)
+    int direction = -1;
+    int path[MAX_PATH_SIZE] = {};     // Normal array (bina vector ke)
     int pathSize = 0;            // Total elements in path
 };
 

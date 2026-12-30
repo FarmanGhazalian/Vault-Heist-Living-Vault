@@ -8,7 +8,7 @@
 
 static std::string resolveJsonPath(const std::string& baseName)
 {
-    // Check runtime first (handles integer levelId for Act1Level2)
+    // Prefer the seeded level. Runtime snapshots are a legacy fallback.
     std::string runtimeName = baseName;
     size_t dot = runtimeName.find(".json");
     if (dot != std::string::npos)
@@ -17,12 +17,12 @@ static std::string resolveJsonPath(const std::string& baseName)
     }
 
     std::vector<std::string> candidates = {
-        runtimeName,
-        "levels/" + runtimeName,
-        "VaultHeist/levels/" + runtimeName,
         baseName,
         "levels/" + baseName,
-        "VaultHeist/levels/" + baseName
+        "VaultHeist/levels/" + baseName,
+        runtimeName,
+        "levels/" + runtimeName,
+        "VaultHeist/levels/" + runtimeName
     };
 
     for (const auto& path : candidates)
@@ -52,6 +52,7 @@ LevelBridge::~LevelBridge() = default;
 
 bool LevelBridge::loadLevel(int act, int level, const std::string& jsonPath)
 {
+    m_logic.reset();
     m_act = act;
     m_level = level;
     m_l1 = nullptr;

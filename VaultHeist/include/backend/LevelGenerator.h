@@ -26,9 +26,10 @@ public:
     static std::vector<int> generateUniqueValues(int count, int minVal, int maxVal, std::mt19937& rng)
     {
         std::vector<int> pool;
-        for (int v = minVal; v <= maxVal; ++v)
+        if (count <= 0 || minVal > maxVal || 1LL + maxVal - minVal > 1000000) return {};
+        for (long long v = minVal; v <= maxVal; ++v)
         {
-            pool.push_back(v);
+            pool.push_back(static_cast<int>(v));
         }
         deterministicShuffle(pool, rng);
         if (count < static_cast<int>(pool.size()))

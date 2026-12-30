@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level3_5DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level3_5DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level3_5DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName    = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 	data.k            = j["k"];
 
 	const json& keysArr = j["keys"];
@@ -48,6 +49,10 @@ bool Level3_5DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act3Level5::Act3Level5() : ILevelLogic(0)
@@ -203,15 +208,14 @@ ActionResult Act3Level5::processAction(const PlayerAction& action)
 		if (currentIndex < pathLength && action.nodeA == expectedPath[currentIndex])
 		{
 			result.correct       = true;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 			onValidStep();
 			currentIndex++;
 
 			if (currentIndex >= pathLength)
 			{
-				state.finished = true;
-				state.won      = true;
+				if (!finishLevel(result)) return result;
 				result.message = "Treasure chamber unlocked! Act 3 Cleared.";
 			}
 			else
@@ -222,7 +226,7 @@ ActionResult Act3Level5::processAction(const PlayerAction& action)
 		else
 		{
 			result.correct       = false;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 			onMistake(1, 0);
 

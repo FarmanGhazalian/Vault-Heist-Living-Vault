@@ -6,12 +6,13 @@ using namespace std;
 
 void L5_data::generate()
 {
-    preArr = new int[totalNodes];
-    inArr = new int[totalNodes];
+    preArr.resize(totalNodes);
+    inArr.resize(totalNodes);
 }
 
 
 bool Level5DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -21,16 +22,19 @@ bool Level5DataLoader::loadJSON(const string& filePath)
 
 	json j;
 	file >> j;
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
     if (j.contains("levelId"))
     {
         data.levelId = j["levelId"].is_string() ? j["levelId"].get<std::string>() : j["levelId"].dump();
     }
-	data.levelName = j["levelName"];
+	data.levelName = j.value("levelName", j.value("title", ""));
 	data.totalNodes = j["totalNodes"];
 	data.optimalSteps = j.contains("optimalSteps") ? j["optimalSteps"].get<int>() : 0;
-	data.generate();
+	if (data.totalNodes < 1 || data.totalNodes > 512 ||
+        j["inorderSequence"].size() != static_cast<size_t>(data.totalNodes) ||
+        j["preorderSequence"].size() != static_cast<size_t>(data.totalNodes)) return false;
+    data.generate();
 
 	for (int i = 0; i < data.totalNodes; i++)
 	{
@@ -44,14 +48,18 @@ bool Level5DataLoader::loadJSON(const string& filePath)
 	file.close();
 	return true;
 }
+catch (const nlohmann::json::exception&)
+{
+    return false;
+}
 
 
-bool Act1Level5::isLeaf(TreeNode* node) const 
+bool Act1Level5::isLeaf(TreeNode* node) const
 {
 	return (node != nullptr && node->left == nullptr && node->right == nullptr);
 }
 
-bool Act1Level5::isNodeSwapped(TreeNode* node) const 
+bool Act1Level5::isNodeSwapped(TreeNode* node) const
 {
 	for (int i = 0; i < swappedCount; i++) {
 		if (swappedNodes[i] == node) return true;
@@ -104,18 +112,18 @@ bool Act1Level5::initLevel(const std::string& jsonPath)
 	swappedNodes = new TreeNode*[loader.data.totalNodes];
 	for (int i = 0; i < loader.data.totalNodes; i++) swappedNodes[i] = nullptr;
 
-	currentTree.buildFromPreIn(loader.data.preArr, loader.data.inArr, loader.data.totalNodes);
+	currentTree.buildFromPreIn(loader.data.preArr.data(), loader.data.inArr.data(), loader.data.totalNodes);
 	int dynSteps = countNonLeafNodes(currentTree.getRoot());
 	if (dynSteps <= 0) dynSteps = 1;
 	state = LevelState(dynSteps);
 
-	mirrorTree.buildFromPreIn(loader.data.preArr, loader.data.inArr, loader.data.totalNodes);
+	mirrorTree.buildFromPreIn(loader.data.preArr.data(), loader.data.inArr.data(), loader.data.totalNodes);
 	mirrorTree.Mirror();
 
 	return true;
 }
 
-ActionResult Act1Level5::processAction(const PlayerAction& action) 
+ActionResult Act1Level5::processAction(const PlayerAction& action)
 {
     ActionResult res;
     if (isFinished()) return res;
@@ -158,8 +166,7 @@ ActionResult Act1Level5::processAction(const PlayerAction& action)
             res.message = "Auto-Mirror triggered the Alarm! Vault Lockdown!";
         }
         else {
-            state.finished = true;
-            state.won = true;
+            if (!finishLevel(res)) return res;
             res.correct = true;
             res.message = "Vault Auto-Mirrored recursively! Sector Cleared!";
         }
@@ -209,8 +216,7 @@ ActionResult Act1Level5::processAction(const PlayerAction& action)
 
             if (currentTree.isSame(mirrorTree)) {
                 res.message = "Vault Successfully Mirrored! All chambers inverted. Sector Cleared!";
-                state.finished = true;
-                state.won = true;
+                if (!finishLevel(res)) return res;
             }
             else {
                 res.message = "Room #" + std::to_string(action.nodeA) + " children swapped!";

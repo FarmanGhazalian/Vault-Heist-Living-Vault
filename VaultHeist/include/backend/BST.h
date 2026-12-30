@@ -4,8 +4,7 @@
 class BST : public BinaryTree
 {
 private:
-	TreeNode* insertHelper(TreeNode* node, int key, bool& inserted);
-	TreeNode* removeHelper(TreeNode* node, int key, bool& removed);
+    TreeNode** locate(int key);
 	void rangeHelper(TreeNode* node, int lo, int hi, int* arr, int& count) const;
 	int countRangeHelper(TreeNode* node, int lo, int hi) const;
 	TreeNode* findMin(TreeNode* node) const;
@@ -14,8 +13,10 @@ public:
 	BST() : BinaryTree() {}
 	~BST() {}
 
-	bool insert(int key);
-	bool remove(int key);
+	TreeNode* search(int key);
+    virtual TreeNode* kthSmallest(int k);
+    virtual bool insert(int key);
+	virtual bool remove(int key);
 	int deleteCase(int key);
 	TreeNode* inorderSuccessor(TreeNode* node);
 	int* rangeToArray(int lo, int hi, int& count);

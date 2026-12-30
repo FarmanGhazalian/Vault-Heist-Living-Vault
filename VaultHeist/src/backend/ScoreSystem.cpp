@@ -1,5 +1,7 @@
 #include <iostream>
 #include <cmath>
+#include <climits>
+#include <algorithm>
 #include "backend/ScoreSystem.h"
 using namespace std;
 
@@ -67,21 +69,24 @@ bool LevelState::isFull() const
 
 int LevelState::remaining() const
 {
-	return alarmCap - alarm;
+	return alarm >= alarmCap ? 0 : alarmCap - alarm;
 }
 
 void LevelState::reduceCapacity(int amount)
 {
+	if (amount <= 0 || finished) return;
 	alarmCap -= amount;
 	if (alarmCap < alarm)
 	{
 		alarmCap = alarm;
 	}
+	checkGameOver();
 }
 
 int ScoreSystem::computeCapacity(int optimalSteps)
 {
-	return static_cast<int>(std::ceil(1.5 * optimalSteps)) + 2;
+	const auto steps = std::max(0, optimalSteps);
+    return static_cast<int>(std::min<long long>(INT_MAX, (3LL * steps + 1) / 2 + 2));
 }
 
 int ScoreSystem::stars(const LevelState& state)
@@ -112,10 +117,10 @@ int ScoreSystem::score(const LevelState& state)
 	{
 		return 0;
 	}
-	int baseScore = 1000 - (10 * state.alarm) - state.penaltyPoints + state.bonus;
+	long long baseScore = 1000 - (10LL * state.alarm) - state.penaltyPoints + state.bonus;
 	if (baseScore < 0)
 	{
 		return 0;
 	}
-	return baseScore;
+	return static_cast<int>(std::min<long long>(INT_MAX, baseScore));
 }

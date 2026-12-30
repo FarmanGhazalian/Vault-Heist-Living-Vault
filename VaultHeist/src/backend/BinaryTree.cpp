@@ -1,4 +1,5 @@
 #include<iostream>
+#include <vector>
 #include"backend/BinaryTree.h"
 #include"backend/DataStructure.h"
 
@@ -10,10 +11,11 @@ TreeNode*& BinaryTree::getRoot()
 
 BinaryTree::BinaryTree()
 {
+	events.enabled = false;
 	root = NULL;
 }
 
-BinaryTree::BinaryTree(const BinaryTree& other)
+BinaryTree::BinaryTree(const BinaryTree& other) : events(other.events)
 {
 	root = cloneHelper(other.root);
 }
@@ -235,10 +237,11 @@ int* BinaryTree::postorderIterative()
 			s.push(temp->right);
 		}
 	}
-	int* reversedArr = new int[countNodes(root)];
-	for (int i = 0; i < countNodes(root); i++)
+	const int n = countNodes(root);
+	int* reversedArr = new int[n];
+	for (int i = 0; i < n; i++)
 	{
-		reversedArr[i] = arr[countNodes(root) - 1 - i];
+		reversedArr[i] = arr[n - 1 - i];
 	}
 	delete[] arr;
 	return reversedArr;
@@ -303,6 +306,7 @@ void BinaryTree::buildFromPreIn(int pre[], int in[], int size)
 		destroyTree();
 		root = NULL;
 	}
+	if (!pre || !in || size <= 0) return;
 	int preIndex = 0;
 	root = buildFromPreInHelper(pre, in, preIndex, 0, size - 1);
 	return;
@@ -318,10 +322,11 @@ TreeNode* BinaryTree::buildFromPosInHelper(int pos[], int in[], int& posIndex, i
 	posIndex--;
 	TreeNode* temp = new TreeNode(value);
 	int position = start;
-	while (in[position] != value)
+	while (position <= end && in[position] != value)
 	{
 		position++;
 	}
+	if (position > end) { delete temp; return nullptr; }
 	temp->right = buildFromPosInHelper(pos, in, posIndex, position + 1, end);
 	temp->left = buildFromPosInHelper(pos, in, posIndex, start, position - 1);
 	return temp;
@@ -334,6 +339,7 @@ void BinaryTree::buildFromPosIn(int pos[], int in[], int size)
 		destroyTree();
 		root = NULL;
 	}
+	if (!pos || !in || size <= 0) return;
 	int posIndex = size - 1;
 	root = buildFromPosInHelper(pos, in, posIndex, 0, size - 1);
 	return;
@@ -533,6 +539,9 @@ TreeNode* BinaryTree::cloneHelper(TreeNode* root)
 	}
 	TreeNode* temp = new TreeNode(root->val);
 	temp->NodeId = root->NodeId;
+	temp->state = root->state;
+	temp->isVisited = root->isVisited;
+	temp->position = root->position;
 	temp->height = root->height;
 	temp->size = root->size;
 	temp->left = cloneHelper(root->left);
@@ -550,14 +559,23 @@ BinaryTree BinaryTree::clone()
 
 void BinaryTree::destroytreeHelper(TreeNode* root)
 {
-	if (root == NULL)
-	{
-		return;
-	}
-	destroytreeHelper(root->left);
-	destroytreeHelper(root->right);
-	delete root;
-	return;
+    // Rotate left descendants up so even a long chain needs no call stack.
+    while (root)
+    {
+        if (root->left)
+        {
+            auto child = root->left;
+            root->left = child->right;
+            child->right = root;
+            root = child;
+        }
+        else
+        {
+            auto next = root->right;
+            delete root;
+            root = next;
+        }
+    }
 }
 void BinaryTree::destroyTree()
 {
@@ -642,13 +660,17 @@ bool BinaryTree::fillPath(TreeNode* curr, int target, int arr[], int& idx) const
 
 int* BinaryTree::getPath(TreeNode* lca, int nodeA, int nodeB, int& length) const 
 {
+	length = 0;
 	if (lca == nullptr)
 		return nullptr;
 
-	int pathA[64], lenA = 0;
-	int pathB[64], lenB = 0;
+	auto capacity = [](auto& self, TreeNode* n) -> int {
+        return n ? 1 + self(self,n->left) + self(self,n->right) : 0;
+    };
+    std::vector<int> pathA(capacity(capacity,lca)), pathB(pathA.size());
+    int lenA = 0, lenB = 0;
 
-	if (!fillPath(lca, nodeA, pathA, lenA) || !fillPath(lca, nodeB, pathB, lenB)) {
+	if (!fillPath(lca, nodeA, pathA.data(), lenA) || !fillPath(lca, nodeB, pathB.data(), lenB)) {
 		return nullptr;
 	}
 

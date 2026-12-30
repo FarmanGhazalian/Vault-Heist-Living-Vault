@@ -106,7 +106,7 @@ ActionResult Act4Level5::processAction(const PlayerAction& action)
 			if (heap.isValidSwap(action.nodeA, action.nodeB))
 			{
 				result.correct       = true;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 
 				heap.swapValues(action.nodeA, action.nodeB);
@@ -125,7 +125,7 @@ ActionResult Act4Level5::processAction(const PlayerAction& action)
 			else
 			{
 				result.correct       = false;
-				result.alarmDelta = 2;
+				result.alarmDelta = 1;
 				result.penaltyPoints = 0;
 				onMistake(1, 0);
 

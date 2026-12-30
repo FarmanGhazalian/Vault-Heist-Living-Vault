@@ -2,7 +2,7 @@
 #include "backend/AVL.h"
 #include "backend/MaxHeap.h"
 #include <iostream>
-#include <set>
+#include <algorithm>
 
 bool LevelGenerator::processJson(nlohmann::json& j)
 {
@@ -21,7 +21,17 @@ bool LevelGenerator::processJson(nlohmann::json& j)
         seed = j["generator"]["seed"].get<uint32_t>();
     }
 
-    const auto& gen = j["generator"];
+    const auto& gen = j.at("generator");
+    const int count = gen.value("count", 7);
+    const int low = gen.value("minValue", 1);
+    const int high = gen.value("maxValue", 90);
+    const int initial = gen.value("initialCount", 7);
+    const int inserts = gen.value("insertCount", 3);
+    const int deletes = gen.value("deleteCount", 3);
+    if (count < 1 || count > 512 || initial < 1 || initial > 512 ||
+        inserts < 0 || inserts > 512 || deletes < 0 ||
+        (gen.contains("deleteCount") && deletes > initial) ||
+        high < low || 1LL + high - low > 1000000) return false;
     std::string type = gen.value("type", "");
 
     if (type == "act1_tree")
@@ -78,7 +88,7 @@ static void collectPreIn(int currId, const std::vector<SimpleGenNode>& nodes, st
 bool LevelGenerator::generateAct1Tree(nlohmann::json& j, uint32_t seed, const nlohmann::json& gen)
 {
     std::mt19937 rng(seed);
-    int count = gen.value("count", 7);
+    int count = std::clamp(gen.value("count", 7), 6, 15);
     int minVal = gen.value("minValue", 1);
     int maxVal = gen.value("maxValue", 99);
     bool distinct = gen.value("distinct", true);
@@ -286,6 +296,7 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         int insertCount = gen.value("insertCount", 3);
         int totalNeeded = initialCount + insertCount;
         std::vector<int> allKeys = generateUniqueValues(totalNeeded, minVal, maxVal, rng);
+        if (allKeys.size() != static_cast<size_t>(totalNeeded)) return false;
         std::vector<int> initK(allKeys.begin(), allKeys.begin() + initialCount);
         std::vector<int> insK(allKeys.begin() + initialCount, allKeys.end());
         j["initialKeys"] = initK;
@@ -297,10 +308,38 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         int initialCount = gen.value("initialCount", 7);
         int deleteCount = gen.value("deleteCount", 3);
         keys = generateUniqueValues(initialCount, minVal, maxVal, rng);
+        if (deleteCount > static_cast<int>(keys.size()) || initialCount != static_cast<int>(keys.size())) return false;
         j["initialKeys"] = keys;
         std::vector<int> delCandidates = keys;
         deterministicShuffle(delCandidates, rng);
         delCandidates.resize(deleteCount);
+        // Exercise all three cases in sequence when a full deletion challenge is requested.
+        if (deleteCount == 3 && initialCount >= 5)
+        {
+            for (int attempt = 0; attempt < 100; ++attempt)
+            {
+                BST probe;
+                for (int key : keys) probe.insert(key);
+                std::vector<int> chosen;
+                for (int kind : {0, 1, 2})
+                {
+                    for (int key : keys)
+                    {
+                        if (probe.deleteCase(key) != kind) continue;
+                        chosen.push_back(key);
+                        probe.remove(key);
+                        break;
+                    }
+                }
+                if (chosen.size() == 3)
+                {
+                    j["initialKeys"] = keys;
+                    delCandidates = chosen;
+                    break;
+                }
+                deterministicShuffle(keys, rng);
+            }
+        }
         j["deleteKeys"] = delCandidates;
     }
     // Level 2.4: Range Raid: keys, lo, hi
@@ -317,10 +356,11 @@ bool LevelGenerator::generateAct2Bst(nlohmann::json& j, uint32_t seed, const nlo
         j["hi"] = sortedK[hiIdx];
     }
     // Level 2.5: The Lazy Architect: skewed keys + targets
-    else if (j.contains("targets"))
+    else if (gen.contains("targetCount") || j.contains("targets"))
     {
         j["keys"] = keys;
         int tCount = gen.value("targetCount", 2);
+        if (tCount < 1 || tCount > count) return false;
         std::vector<int> targets;
         std::vector<int> cand = keys;
         deterministicShuffle(cand, rng);
@@ -348,6 +388,10 @@ bool LevelGenerator::generateAct3Avl(nlohmann::json& j, uint32_t baseSeed, const
     int minVal = gen.value("minValue", 10);
     int maxVal = gen.value("maxValue", 80);
 
+    // Level 3.3 is the double-rotation challenge. Keep explicit LR/RL choices.
+    if (j.contains("levelId") && j["levelId"] == "3.3" && (targetCase == "LL" || targetCase == "RR"))
+        targetCase = (baseSeed % 2 == 0) ? "LR" : "RL";
+    if (targetCase != "insert_predict" && 1LL + maxVal - minVal < count) return false;
     for (uint32_t attempt = 0; attempt < 50; ++attempt)
     {
         uint32_t curSeed = baseSeed + attempt;
@@ -358,7 +402,7 @@ bool LevelGenerator::generateAct3Avl(nlohmann::json& j, uint32_t baseSeed, const
             // Level 3.1: Needs at least one unbalanced node in unrotated BST/AVL
             std::vector<int> keys = generateUniqueValues(count, minVal, maxVal, rng);
             AVL avl;
-            for (int k : keys) avl.insert(k);
+            for (int k : keys) avl.BST::insert(k);
             avl.updateHeights();
             int unbCount = 0;
             int* unbArr = avl.getUnbalancedNodes(unbCount);
@@ -377,7 +421,7 @@ bool LevelGenerator::generateAct3Avl(nlohmann::json& j, uint32_t baseSeed, const
 
             std::vector<int> keys = generateUniqueValues(count, minVal, maxVal, rng);
             AVL avl;
-            for (int k : keys) avl.insert(k);
+            for (int k : keys) avl.BST::insert(k);
             avl.updateHeights();
 
             TreeNode* unb = avl.findUnbalancedNode();
@@ -397,6 +441,7 @@ bool LevelGenerator::generateAct3Avl(nlohmann::json& j, uint32_t baseSeed, const
             int initCount = gen.value("initialCount", 5);
             int insCount = gen.value("insertCount", 3);
             std::vector<int> allKeys = generateUniqueValues(initCount + insCount, minVal, maxVal, rng);
+            if (allKeys.size() != static_cast<size_t>(initCount + insCount)) return false;
             std::vector<int> initK(allKeys.begin(), allKeys.begin() + initCount);
             std::vector<int> insK(allKeys.begin() + initCount, allKeys.end());
             j["keys"] = initK;
@@ -435,11 +480,12 @@ bool LevelGenerator::generateAct4Heap(nlohmann::json& j, uint32_t seed, const nl
     int maxVal = gen.value("maxValue", 99);
     std::string condition = gen.value("condition", "random"); // "random", "reverse_sorted", "already_heap", "duplicate_heavy"
 
+    if (maxVal < minVal || (condition != "duplicate_heavy" && 1LL + maxVal - minVal < count)) return false;
     std::vector<int> values;
     if (condition == "duplicate_heavy")
     {
         // Smaller range to force duplicates
-        values = generateValues(count, minVal, minVal + (count / 2), rng);
+        values = generateValues(count, minVal, static_cast<int>(std::min<long long>(maxVal, 1LL * minVal + count / 2)), rng);
     }
     else if (condition == "reverse_sorted")
     {

@@ -1,5 +1,7 @@
 #pragma once
 #include <fstream>
+#include <memory>
+#include <vector>
 #include <iostream>
 #include <string>
 #include"nlohmann/json.hpp"
@@ -18,8 +20,8 @@ struct L4_data
     string levelName = "";
     int optimalSteps = 0;
     int totalNodes;
-    int* preArr;
-    int* inArr;
+    std::vector<int> preArr;
+    std::vector<int> inArr;
     int roomA = -1;
     int roomB = -1;
 	void generate();
@@ -48,7 +50,7 @@ private:
 	int roomB = -1;
 	int actualLCA = -1;
 
-	int* expectedPath;
+	std::unique_ptr<int[]> expectedPath;
 	int pathCount = 0;
 	int currentPathIndex = 0;
 	int expectedPathLength = 0;
@@ -57,7 +59,7 @@ private:
 
 public:
 	string getHint();
-	Act1Level4() : ILevelLogic(loader.data.optimalSteps)
+	Act1Level4() : ILevelLogic(0)
 	{
 		expectedPath = nullptr;
 	}

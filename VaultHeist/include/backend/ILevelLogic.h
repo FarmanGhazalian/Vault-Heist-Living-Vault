@@ -4,6 +4,15 @@
 
 class ILevelLogic
 {
+protected:
+    bool finishLevel(ActionResult& result)
+    {
+        state.finished = true;
+        state.won = !state.isFull();
+        if (!state.won) result.message = "Alarm full! Vault lockdown.";
+        return state.won;
+    }
+
 public:
 	LevelState state;
 

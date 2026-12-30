@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <filesystem>
 #include <vector>
 #include "backend/PlayerAction.h"
 
@@ -40,8 +41,8 @@ public:
 
     // Dev shortcut
     static bool toggleUnlockAll();
-    static bool s_devUnlockedAll;
-    static bool s_loaded;
+    static thread_local bool s_devUnlockedAll;
+    static thread_local bool s_loaded;
 
     // Tree serialization (preorder with '#' null markers) & validated deserialization
     // validateMode: 0 = BinaryTree, 1 = BST, 2 = AVL
@@ -62,7 +63,9 @@ public:
     static void clearAllResumes();
 
 private:
-    static int s_state[5][7]; // [1..4][1..5], index 0 unused
-    static EndlessSaveData s_endless;
-    static std::vector<PlayerAction> s_resumes[5][7];
+    friend class TestSuite;
+    static thread_local std::filesystem::path savePath;
+    static thread_local int s_state[5][7]; // [1..4][1..5], index 0 unused
+    static thread_local EndlessSaveData s_endless;
+    static thread_local std::vector<PlayerAction> s_resumes[5][7];
 };

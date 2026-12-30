@@ -2,6 +2,7 @@
 #include "backend/LevelGenerator.h"
 
 bool Level2_5DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -17,7 +18,7 @@ bool Level2_5DataLoader::loadJSON(const string& filePath)
 	json j;
 	file >> j;
 	file.close();
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j["levelId"].is_string())
 	{
@@ -29,7 +30,7 @@ bool Level2_5DataLoader::loadJSON(const string& filePath)
 	}
 
 	data.levelName = j["levelName"];
-	data.optimalSteps = j["optimalSteps"];
+	data.optimalSteps = j.value("optimalSteps", 0);
 
 	const json& keysArr = j["keys"];
 	data.totalKeys = (int)keysArr.size();
@@ -48,6 +49,7 @@ bool Level2_5DataLoader::loadJSON(const string& filePath)
 
 	const json& targetsArr = j["targets"];
 	data.totalTargets = (int)targetsArr.size();
+    if (!targetsArr.is_array() || data.totalTargets == 0) return false;
 
 	if (data.targets != NULL)
 	{
@@ -62,6 +64,10 @@ bool Level2_5DataLoader::loadJSON(const string& filePath)
 	}
 
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 Act2Level5::Act2Level5() : ILevelLogic(0)
@@ -157,10 +163,7 @@ bool Act2Level5::initLevel(const string& jsonPath)
 			}
 		}
 	}
-	if (dynSteps <= 0)
-	{
-		dynSteps = loader.data.optimalSteps;
-	}
+	if (dynSteps <= 0) return false;
 	state = LevelState(dynSteps);
 	currentTargetIdx = 0;
 	validStepsSinceLastShrink = 0;
@@ -255,7 +258,7 @@ ActionResult Act2Level5::processAction(const PlayerAction& action)
 		if (currentPathIdx < currentPathLength && action.nodeA == currentPath[currentPathIdx])
 		{
 			result.correct = true;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			onValidStep();
@@ -267,8 +270,7 @@ ActionResult Act2Level5::processAction(const PlayerAction& action)
 
 				if (currentTargetIdx >= loader.data.totalTargets)
 				{
-					state.finished = true;
-					state.won = true;
+					if (!finishLevel(result)) return result;
 					result.message = "Boss Defeated! The Lazy Architect's corridor breached.";
 				}
 				else
@@ -285,7 +287,7 @@ ActionResult Act2Level5::processAction(const PlayerAction& action)
 		else
 		{
 			result.correct = false;
-			result.alarmDelta = 2;
+			result.alarmDelta = 1;
 			result.penaltyPoints = 0;
 
 			onMistake(1, 0);

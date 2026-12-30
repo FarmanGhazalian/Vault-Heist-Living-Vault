@@ -4,11 +4,12 @@
 
 void L4_data::generate()
 {
-	preArr = new int[totalNodes];
-	inArr = new int[totalNodes];
+	preArr.resize(totalNodes);
+	inArr.resize(totalNodes);
 }
 
 bool Level4DataLoader::loadJSON(const string& filePath)
+try
 {
 	ifstream file(filePath);
 	if (!file.is_open())
@@ -18,7 +19,7 @@ bool Level4DataLoader::loadJSON(const string& filePath)
 
 	json j;
 	file >> j;
-	LevelGenerator::processJson(j);
+	if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
 	if (j.contains("levelId"))
 	{
@@ -27,7 +28,10 @@ bool Level4DataLoader::loadJSON(const string& filePath)
 	data.levelName = j["levelName"];
 	data.totalNodes = j["totalNodes"];
 	data.optimalSteps = j.contains("optimalSteps") ? j["optimalSteps"].get<int>() : 0;
-	data.generate();
+	if (data.totalNodes < 1 || data.totalNodes > 512 ||
+        j["inorderSequence"].size() != static_cast<size_t>(data.totalNodes) ||
+        j["preorderSequence"].size() != static_cast<size_t>(data.totalNodes)) return false;
+    data.generate();
 
 	for (int i = 0; i < data.totalNodes; i++)
 	{
@@ -42,6 +46,10 @@ bool Level4DataLoader::loadJSON(const string& filePath)
 	data.roomB = j["roomB"];
 	file.close();
 	return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 
@@ -77,18 +85,15 @@ bool Act1Level4::initLevel(const std::string& jsonPath)
 	expectedPathLength = 0;
 	lcaFound = false;
 
-	solTree.buildFromPreIn(loader.data.preArr, loader.data.inArr, loader.data.totalNodes);
+	solTree.buildFromPreIn(loader.data.preArr.data(), loader.data.inArr.data(), loader.data.totalNodes);
 
 	TreeNode* lcaNode = solTree.lca(roomA, roomB);
 	if (lcaNode != nullptr)
 	{
 		actualLCA = lcaNode->val;
 	}
-	if (expectedPath != nullptr)
-	{
-		delete[] expectedPath;
-	}
-	expectedPath = solTree.getPath(lcaNode, roomA, roomB, expectedPathLength);
+    expectedPath.reset(solTree.getPath(lcaNode, roomA, roomB, expectedPathLength));
+    if (!expectedPath) return false;
 	pathCount = expectedPathLength;
 
 	int dynSteps = 1 + expectedPathLength;
@@ -150,7 +155,7 @@ ActionResult Act1Level4::processAction(const PlayerAction& action)
 			res.message = "Wrong Meeting Room! Find where the two escape routes intersect!";
 		}
 	}
-	else if(action.type == TRACE_PATH)
+	else if(action.type == TRACE_PATH && lcaFound && currentPathIndex < pathCount)
 	{
 		if (action.nodeA == expectedPath[currentPathIndex])
 		{
@@ -161,8 +166,7 @@ ActionResult Act1Level4::processAction(const PlayerAction& action)
 
 			if (currentPathIndex == pathCount) {
 				res.message = "Escape Path Verified! Path Length: " + to_string(expectedPathLength) + ". Sector Cleared!";
-				state.finished = true;
-				state.won = true;
+				if (!finishLevel(res)) return res;
 			}
 			else
 			{

@@ -125,133 +125,6 @@ namespace {
         if (currentDepth > maxDepth) maxDepth = currentDepth;
     }
 
-    // AVL full balanced insert & delete with rotation counter
-    TreeNode* benchAvlInsert(AVL& avl, TreeNode* node, int key, bool& inserted, long long& rotationCount)
-    {
-        if (!node)
-        {
-            inserted = true;
-            return new TreeNode(key);
-        }
-        if (key == node->val)
-        {
-            inserted = false;
-            return node;
-        }
-        if (key < node->val)
-            node->left = benchAvlInsert(avl, node->left, key, inserted, rotationCount);
-        else
-            node->right = benchAvlInsert(avl, node->right, key, inserted, rotationCount);
-
-        node->height = 1 + std::max(avl.height(node->left), avl.height(node->right));
-        node->size = avl.getSize(node->left) + avl.getSize(node->right) + 1;
-
-        int balance = avl.getBalance(node);
-
-        // LL
-        if (balance > 1 && key < node->left->val)
-        {
-            rotationCount += 1;
-            return avl.rightRotate(node);
-        }
-        // RR
-        if (balance < -1 && key > node->right->val)
-        {
-            rotationCount += 1;
-            return avl.leftRotate(node);
-        }
-        // LR
-        if (balance > 1 && key > node->left->val)
-        {
-            rotationCount += 2;
-            node->left = avl.leftRotate(node->left);
-            return avl.rightRotate(node);
-        }
-        // RL
-        if (balance < -1 && key < node->right->val)
-        {
-            rotationCount += 2;
-            node->right = avl.rightRotate(node->right);
-            return avl.leftRotate(node);
-        }
-
-        return node;
-    }
-
-    TreeNode* benchAvlDelete(AVL& avl, TreeNode* root, int key, bool& deleted, int& perOpRotations)
-    {
-        if (!root)
-        {
-            deleted = false;
-            return root;
-        }
-
-        if (key < root->val)
-            root->left = benchAvlDelete(avl, root->left, key, deleted, perOpRotations);
-        else if (key > root->val)
-            root->right = benchAvlDelete(avl, root->right, key, deleted, perOpRotations);
-        else
-        {
-            deleted = true;
-            if (!root->left || !root->right)
-            {
-                TreeNode* temp = root->left ? root->left : root->right;
-                if (!temp)
-                {
-                    delete root;
-                    return nullptr;
-                }
-                else
-                {
-                    *root = *temp;
-                    delete temp;
-                }
-            }
-            else
-            {
-                TreeNode* temp = root->right;
-                while (temp->left) temp = temp->left;
-                root->val = temp->val;
-                root->right = benchAvlDelete(avl, root->right, temp->val, deleted, perOpRotations);
-            }
-        }
-
-        if (!root) return nullptr;
-
-        root->height = 1 + std::max(avl.height(root->left), avl.height(root->right));
-        root->size = avl.getSize(root->left) + avl.getSize(root->right) + 1;
-
-        int balance = avl.getBalance(root);
-
-        if (balance > 1 && avl.getBalance(root->left) >= 0)
-        {
-            perOpRotations += 1;
-            return avl.rightRotate(root);
-        }
-
-        if (balance > 1 && avl.getBalance(root->left) < 0)
-        {
-            perOpRotations += 2;
-            root->left = avl.leftRotate(root->left);
-            return avl.rightRotate(root);
-        }
-
-        if (balance < -1 && avl.getBalance(root->right) <= 0)
-        {
-            perOpRotations += 1;
-            return avl.leftRotate(root);
-        }
-
-        if (balance < -1 && avl.getBalance(root->right) > 0)
-        {
-            perOpRotations += 2;
-            root->right = avl.rightRotate(root->right);
-            return avl.leftRotate(root);
-        }
-
-        return root;
-    }
-
     int countSearchComparisons(TreeNode* root, int target)
     {
         int comps = 0;
@@ -298,8 +171,7 @@ bool Benchmark::runAll(const std::string& outputPath)
                 std::shuffle(data.begin(), data.end(), rng);
             }
 
-            // BST (avoid call-stack overflow on sorted N >= 10000 if strictly skewed)
-            if (!(inType == "Sorted" && N >= 10000))
+            // BST insertion, height and teardown are iterative.
             {
                 BST bst;
                 auto tStart = std::chrono::high_resolution_clock::now();
@@ -309,30 +181,22 @@ bool Benchmark::runAll(const std::string& outputPath)
                 int h = Validator::recomputeHeight(bst.getRoot());
 
                 csv << "HeightComparison,BST," << inType << "," << N << ","
-                    << insertMs << ",,,," << h << ",,,,,,\n";
+                    << insertMs << ",,," << h << ",,,,,\n";
             }
-            else
-            {
-                // Note skewed N
-                csv << "HeightComparison,BST," << inType << "," << N << ",N/A,,," << N << ",,,,,,\n";
-            }
-
             // AVL
             {
                 AVL avl;
-                long long dummyRots = 0;
                 auto tStart = std::chrono::high_resolution_clock::now();
                 for (int v : data)
                 {
-                    bool ins = false;
-                    avl.getRoot() = benchAvlInsert(avl, avl.getRoot(), v, ins, dummyRots);
+                    avl.insert(v);
                 }
                 auto tEnd = std::chrono::high_resolution_clock::now();
                 double insertMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
                 int h = Validator::recomputeHeight(avl.getRoot());
 
                 csv << "HeightComparison,AVL," << inType << "," << N << ","
-                    << insertMs << ",,,," << h << ",,,,,,\n";
+                    << insertMs << ",,," << h << ",,,,,\n";
             }
         }
     }
@@ -358,7 +222,6 @@ bool Benchmark::runAll(const std::string& outputPath)
             for (int i = 0; i < NUM_SEARCHES; i++) searchTargets[i] = (searchRng() % (N * 2)) + 1;
 
             // BST
-            if (!(inType == "Sorted" && N >= 10000))
             {
                 BST bst;
                 for (int v : data) bst.insert(v);
@@ -377,11 +240,9 @@ bool Benchmark::runAll(const std::string& outputPath)
             // AVL
             {
                 AVL avl;
-                long long dummyRots = 0;
                 for (int v : data)
                 {
-                    bool ins = false;
-                    avl.getRoot() = benchAvlInsert(avl, avl.getRoot(), v, ins, dummyRots);
+                    avl.insert(v);
                 }
 
                 long long totalComps = 0;
@@ -416,8 +277,8 @@ bool Benchmark::runAll(const std::string& outputPath)
             long long insertRotations = 0;
             for (int v : data)
             {
-                bool ins = false;
-                avl.getRoot() = benchAvlInsert(avl, avl.getRoot(), v, ins, insertRotations);
+                avl.insert(v);
+                insertRotations += avl.lastRotations();
             }
 
             long long deleteRotations = 0;
@@ -425,9 +286,8 @@ bool Benchmark::runAll(const std::string& outputPath)
             auto tStart = std::chrono::high_resolution_clock::now();
             for (int v : data)
             {
-                bool del = false;
-                int perOp = 0;
-                avl.getRoot() = benchAvlDelete(avl, avl.getRoot(), v, del, perOp);
+                avl.remove(v);
+                int perOp = avl.lastRotations();
                 deleteRotations += perOp;
                 if (perOp > maxPerOp) maxPerOp = perOp;
             }
@@ -435,8 +295,10 @@ bool Benchmark::runAll(const std::string& outputPath)
             double delMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
             double avgDelRotations = static_cast<double>(deleteRotations) / N;
 
+            csv << "InsertRotationCount,AVL," << inType << "," << N << ",,,,,,"
+                << static_cast<double>(insertRotations) / N << ",,,\n";
             csv << "RotationCount,AVL," << inType << "," << N << ",,,"
-                << delMs << ",," << avgDelRotations << "," << maxPerOp << ",,\n";
+                << delMs << ",,," << avgDelRotations << "," << maxPerOp << ",,\n";
         }
     }
 
@@ -452,11 +314,9 @@ bool Benchmark::runAll(const std::string& outputPath)
 
         AVL avl;
         BST bst;
-        long long dummyRots = 0;
         for (int v : data)
         {
-            bool ins = false;
-            avl.getRoot() = benchAvlInsert(avl, avl.getRoot(), v, ins, dummyRots);
+            avl.insert(v);
             bst.insert(v);
         }
 
@@ -468,7 +328,7 @@ bool Benchmark::runAll(const std::string& outputPath)
         for (int k : queries)
         {
             TreeNode* res = avl.findKth(k);
-            (void)res;
+            if (!res || res->val != k) return false;
         }
         auto tEndA = std::chrono::high_resolution_clock::now();
         double avlKthMs = std::chrono::duration<double, std::milli>(tEndA - tStartA).count();
@@ -481,15 +341,15 @@ bool Benchmark::runAll(const std::string& outputPath)
             if (inArr)
             {
                 int val = inArr[k - 1];
-                (void)val;
                 delete[] inArr;
+                if (val != k) return false;
             }
         }
         auto tEndB = std::chrono::high_resolution_clock::now();
         double bstInorderMs = std::chrono::duration<double, std::milli>(tEndB - tStartB).count();
 
-        csv << "OrderStatistics,AVL,Random," << N << ",," << avlKthMs << ",,,,,,,,\n";
-        csv << "OrderStatistics,BST,Random," << N << ",," << bstInorderMs << ",,,,,,,,\n";
+        csv << "OrderStatistics,AVL,Random," << N << ",," << avlKthMs << ",,,,,,,\n";
+        csv << "OrderStatistics,BST,Random," << N << ",," << bstInorderMs << ",,,,,,,\n";
     }
 
     // =========================================================================
@@ -575,10 +435,10 @@ bool Benchmark::runAll(const std::string& outputPath)
             h.heapSort();
             auto tEnd = std::chrono::high_resolution_clock::now();
             double sortMs = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
-            int swaps = h.countSortSwaps();
+            auto swaps = h.sortSwaps();
 
             csv << "HeapSort,MaxHeap," << inType << "," << N << ","
-                << sortMs << ",,,,," << swaps << ",,,\n";
+                << sortMs << ",,,,," << swaps << ",," << h.sortComparisons() << ",\n";
         }
     }
 
@@ -616,9 +476,9 @@ bool Benchmark::runAll(const std::string& outputPath)
                 h.heapSort();
                 auto tEnd = std::chrono::high_resolution_clock::now();
                 double ms = std::chrono::duration<double, std::milli>(tEnd - tStart).count();
-                int swaps = h.countSortSwaps();
+                auto swaps = h.sortSwaps();
                 csv << "SortingComparison,HeapSort," << inType << "," << N << ","
-                    << ms << ",,,,," << swaps << ",,,0\n";
+                    << ms << ",,,,," << swaps << ",," << h.sortComparisons() << ",0\n";
             }
 
             // Merge Sort
@@ -662,6 +522,7 @@ bool Benchmark::runAll(const std::string& outputPath)
     }
 
     csv.close();
+    if (!csv) return false;
     std::cout << "Benchmark complete, saved to " << outputPath << "\n";
     return true;
 }

@@ -5,11 +5,12 @@ using namespace std;
 
 void L2_data::generate()
 {
-    preArr = new int[totalNodes];
-    inArr = new int[totalNodes];
+    preArr.resize(totalNodes);
+    inArr.resize(totalNodes);
     return;
 }
 bool Level2DataLoader::loadJSON(const string& filePath)
+try
 {
     ifstream file(filePath);
     if (!file.is_open())
@@ -19,7 +20,7 @@ bool Level2DataLoader::loadJSON(const string& filePath)
 
     json j;
     file >> j;
-    LevelGenerator::processJson(j);
+    if (j.contains("generator") && !LevelGenerator::processJson(j)) return false;
 
     // Metadata Parse
     if (j.contains("levelId"))
@@ -28,13 +29,18 @@ bool Level2DataLoader::loadJSON(const string& filePath)
             data.id = j["levelId"].get<int>();
         else if (j["levelId"].is_string())
         {
-            try { data.id = static_cast<int>(std::stof(j["levelId"].get<std::string>())); } catch (...) { data.id = 2; }
+            const auto id = j["levelId"].get<std::string>();
+            try { data.id = std::stoi(id.substr(id.find_last_of('.') + 1)); }
+            catch (const std::exception&) { return false; }
         }
     }
     data.levelName = j["levelName"];
     data.optimalSteps = j.contains("optimalSteps") ? j["optimalSteps"].get<int>() : 0;
     data.traversalType = j["traversalType"];
     data.totalNodes = j["totalNodes"];
+    if (data.totalNodes < 1 || data.totalNodes > 512 ||
+        j["inorderSequence"].size() != static_cast<size_t>(data.totalNodes) ||
+        j["preorderSequence"].size() != static_cast<size_t>(data.totalNodes)) return false;
     data.generate();
     for (size_t i = 0; i < data.totalNodes; i++)
     {
@@ -48,6 +54,10 @@ bool Level2DataLoader::loadJSON(const string& filePath)
 
     file.close();
     return true;
+}
+catch (const nlohmann::json::exception&)
+{
+    return false;
 }
 
 
@@ -75,7 +85,7 @@ bool Act1Level2::verifyPlacementNode(int parentVal, int direction, int placedVal
 
 
 
-bool Act1Level2::initLevel(const string& jsonPath) 
+bool Act1Level2::initLevel(const string& jsonPath)
 {
     if (!loader.loadJSON(jsonPath))
     {
@@ -83,9 +93,10 @@ bool Act1Level2::initLevel(const string& jsonPath)
     }
     totalNodes = loader.data.totalNodes;
     correctlyPlacementCount = 0;
+    placedValues.clear();
     state = LevelState(totalNodes);
 
-    solTree.buildFromPreIn(loader.data.preArr, loader.data.inArr, totalNodes);
+    solTree.buildFromPreIn(loader.data.preArr.data(), loader.data.inArr.data(), totalNodes);
     return true;
 }
 void Act1Level2::onValidStep()
@@ -142,16 +153,19 @@ ActionResult Act1Level2::processAction(const PlayerAction& action)
     if(action.type == PLACE_TOKEN)
     {
 
+        if (std::find(placedValues.begin(), placedValues.end(), action.nodeB) != placedValues.end())
+            return res;
+        res.accepted = true;
         bool isCorrect = verifyPlacementNode(action.nodeA, action.direction, action.nodeB);
 
         if (isCorrect) {
             onValidStep();
+            placedValues.push_back(action.nodeB);
             correctlyPlacementCount++;
             res.correct = true;
             res.message = "Blueprint Node Verified!";
             if (correctlyPlacementCount == totalNodes) {
-                state.finished = true;
-                state.won = true;
+                if (!finishLevel(res)) return res;
                 res.message = "Blueprint Decoded Successfully!";
             }
         }

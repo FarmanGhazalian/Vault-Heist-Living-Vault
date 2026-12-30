@@ -1,4 +1,5 @@
 #include <fstream>
+#include <vector>
 #include <iostream>
 #include <string>
 #include"nlohmann/json.hpp"
@@ -16,8 +17,8 @@ public:
 	string levelName;
 	int totalNodes;
 	int optimalSteps;
-	int* preArr;
-	int* inArr;
+	std::vector<int> preArr;
+	std::vector<int> inArr;
 	L3_data()
 	{
 		levelID = 0;
@@ -49,14 +50,14 @@ private:
 	int rightIndex;
 	bool heightsPhaseDone = false;
 	int actualDiameter = 0;
-	int* actualHeight;
-	int* playerHeight;
+	std::vector<int> actualHeight;
+	std::vector<int> playerHeight;
 	Level3DataLoader loader;
 
 	int findIndex(int nodeVal);
 public:
 
-	Act1Level3() : ILevelLogic(loader.data.optimalSteps) {}
+	Act1Level3() : ILevelLogic(0) {}
 
 	void generate();
 

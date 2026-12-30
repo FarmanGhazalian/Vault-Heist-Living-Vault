@@ -1,5 +1,6 @@
 #pragma once
 #include <fstream>
+#include <vector>
 #include <iostream>
 #include <string>
 #include"nlohmann/json.hpp"
@@ -32,7 +33,7 @@ public:
     
     bool getTotalNodes(const string& filePath);
     
-    TempNodeData* rawNodes = nullptr;
+    std::vector<TempNodeData> rawNodes;
     
     bool loadJSON(const string& filePath);
 };
@@ -58,7 +59,7 @@ private:
 
 public:
 
-    Act1Level1() : ILevelLogic(optimalSteps){}
+    Act1Level1() : ILevelLogic(0){}
 
     ~Act1Level1();
 
