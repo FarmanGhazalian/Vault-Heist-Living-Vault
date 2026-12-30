@@ -59,11 +59,11 @@ void Act2Level5Screen::resetLevel()
 
         if (m_rootNode)
         {
-            // Set auto-fit layout scaling for long right-skewed corridor
-            m_treeRenderer.setVerticalSpacing(45.0f);
-            m_treeRenderer.setMinHorizontalSpacing(28.0f);
+            // Use generous spacing so skewed corridor nodes don't overlap; autoFitTree() scales to canvas
+            m_treeRenderer.setVerticalSpacing(85.0f);
+            m_treeRenderer.setMinHorizontalSpacing(72.0f);
             m_treeRenderer.computeLayout(m_rootNode, m_canvasBounds);
-        autoFitTree();
+            autoFitTree();
         }
     }
 }
@@ -148,6 +148,7 @@ void Act2Level5Screen::onNodeClicked(TreeNode* node)
     action.type = CLICK_NODE;
     action.nodeA = node->val;
 
+    int prevTarget = m_currentTarget;
     ActionResult res = m_logic.processAction(action);
     syncWithState();
 
@@ -158,7 +159,7 @@ void Act2Level5Screen::onNodeClicked(TreeNode* node)
         node->isVisited = true;
         m_engine.audio.playCorrect();
 
-        if (node->val == m_currentTarget)
+        if (node->val == prevTarget)
         {
             m_visitedPath.clear();
             if (m_rootNode)
@@ -316,9 +317,12 @@ void Act2Level5Screen::onCustomDraw(sf::RenderTarget& target)
         target.draw(shakeRing);
     }
 
-    // 4. Cutscene Card Overlay
+    // 4. Cutscene Card Overlay (draw in default screen view, not zoomed canvas view)
     if (m_showCutscene)
     {
+        sf::View prevView = target.getView();
+        target.setView(target.getDefaultView());
+
         sf::Vector2f wSize(static_cast<float>(target.getSize().x), static_cast<float>(target.getSize().y));
         sf::RectangleShape backdrop(wSize);
         backdrop.setFillColor(sf::Color(10, 14, 23, 220));
@@ -353,6 +357,8 @@ void Act2Level5Screen::onCustomDraw(sf::RenderTarget& target)
 
         m_btnCutsceneContinue.bounds = sf::FloatRect(sf::Vector2f(cardX + (cardW - 220.0f) * 0.5f, cardY + cardH - 52.0f), sf::Vector2f(220.0f, 38.0f));
         m_btnCutsceneContinue.draw(target, theme);
+
+        target.setView(prevView);
     }
 
     // Tooltip according to Rule 7
