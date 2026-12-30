@@ -58,6 +58,8 @@ Starting TestSuite execution...
 [PASS] BST full rangeQuery [0, 100] count == 7
 [PASS] BST 1st smallest == 20
 [PASS] BST 4th smallest == 50
+[PASS] BST search records comparisons
+[PASS] BST select bounds
 [PASS] BST delete missing key returns false
 [PASS] BST deleteCase(20) identified as leaf (case 0)
 [PASS] BST delete leaf (20)
@@ -72,6 +74,11 @@ Starting TestSuite execution...
 [PASS] BST valid after root delete
 
 === AVLTree ===
+[PASS] AVL rotation recorded
+[PASS] Inclusive rank
+[PASS] Range limits
+[PASS] Extreme integer keys
+[PASS] Invalid subtree size detected
 [PASS] LL rotation root == 20
 [PASS] LL rotation children (10, 30)
 [PASS] LL rotation Validator::isAVL passed
@@ -89,7 +96,7 @@ Starting TestSuite execution...
 [PASS] AVL isBalanced maintained across 200 random operations
 [PASS] AVL stored heights match recomputed heights
 [PASS] AVL stored sizes match recomputed sizes
-[PASS] AVL findKth agrees with sorted reference array
+[PASS] AVL findKth and rank agree with sorted reference array
 [PASS] Empty AVL tree root is null
 [PASS] Empty AVL is valid
 [PASS] Single node inserted
@@ -117,6 +124,12 @@ Starting TestSuite execution...
 [PASS] heapSort: Already sorted
 [PASS] heapSort: Reverse sorted
 [PASS] heapSort: Random elements
+[PASS] Double rotation puzzle starts unbalanced
+[PASS] Deletion puzzle covers leaf, single child and two children
+[PASS] Reject impossible unique heap input
+[PASS] Heap sort counters and bounds
+[PASS] Heap completion event
+[PASS] Reduced capacity triggers failure
 
 === Save and load ===
 [PASS] Empty tree serialize/deserialize round trip
@@ -129,6 +142,7 @@ Starting TestSuite execution...
 [PASS] Loaded AVL root height == 2
 [PASS] Loaded AVL root size == 3
 [PASS] SaveSystem::setWon creates savegame.dat
+[PASS] Dev unlock preserves progress
 [PASS] SaveSystem campaign save/load preserves stars and unlocks
 [PASS] SaveSystem empty tree round-trip
 [PASS] SaveSystem single node round-trip
@@ -136,7 +150,10 @@ Starting TestSuite execution...
 [PASS] SaveSystem rejects corrupt savegame.dat safely
 [PASS] SaveSystem rejects empty savegame.dat safely
 [PASS] SaveSystem action-list resume round-trip
+[PASS] Resume preserves direction, slot and path
+[PASS] Seeded corridor challenge completes both targets
+[PASS] Resume level fixture loaded
 [PASS] Action-list resume matches original steps, alarm, and score
 [PASS] Saved resume list cleared on win
 
-Tests: 129 passed, 0 failed.
+Tests: 146 passed, 0 failed.
