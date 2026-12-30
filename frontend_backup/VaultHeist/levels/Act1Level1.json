@@ -1,0 +1,15 @@
+{
+  "levelId": "1.1",
+  "levelName": "Vault Patrol Entry",
+  "traversalType": "INORDER",
+  "optimalSteps": 9,
+  "seed": 42,
+  "generator": {
+    "type": "act1_tree",
+    "count": 9,
+    "minValue": 10,
+    "maxValue": 90,
+    "distinct": true,
+    "shape": "balanced"
+  }
+}

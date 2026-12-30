@@ -1,0 +1,37 @@
+Folder PATH listing for volume New Volume
+Volume serial number is 8216-47C1
+E:.
++---levels_backup
++---VaultHeist
+|   +---assets
+|   +---docs
+|   +---include
+|   |   +---backend
+|   |   +---gui
+|   |   \---nlohmann
+|   +---levels
+|   +---src
+|   |   +---backend
+|   |   \---gui
+|   +---VaultHeist
+|   |   \---x64
+|   |       +---Debug
+|   |       |   +---microsoft
+|   |       |   |   \---STL
+|   |       |   +---VaultHeist.tlog
+|   |       |   \---VaultHeist_MD.tlog
+|   |       \---Release
+|   |           +---microsoft
+|   |           |   \---STL
+|   |           +---VaultHeist.tlog
+|   |           \---VaultHeist_MD.tlog
+|   \---x64
+|       +---Debug
+|       |   +---microsoft
+|       |   |   \---STL
+|       |   +---VaultHeist.tlog
+|       |   \---VaultHeist_MD.tlog
+|       \---Release
+\---x64
+    \---Debug
+        \---VaultHeist.tlog

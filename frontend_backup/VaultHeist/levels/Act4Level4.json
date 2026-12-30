@@ -1,0 +1,14 @@
+{
+  "levelId": "4.4",
+  "levelName": "Race Against the Guards",
+  "optimalSteps": 8,
+  "timeLimit": 60,
+  "seed": 42,
+  "generator": {
+    "type": "act4_heap",
+    "condition": "already_heap",
+    "count": 5,
+    "minValue": 20,
+    "maxValue": 99
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "levelId": "3.5",
+  "levelName": "K-th Smallest Treasure",
+  "optimalSteps": 3,
+  "k": 3,
+  "seed": 42,
+  "generator": {
+    "type": "act3_avl",
+    "targetCase": "kth",
+    "count": 5,
+    "k": 3,
+    "minValue": 10,
+    "maxValue": 80
+  }
+}

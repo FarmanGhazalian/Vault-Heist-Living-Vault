@@ -1,0 +1,16 @@
+{
+  "levelId": "1.2",
+  "levelName": "Decode the Blueprint",
+  "optimalSteps": 5,
+  "traversalType": "PREORDER_INORDER",
+  "totalNodes": 5,
+  "seed": 42,
+  "generator": {
+    "type": "act1_tree",
+    "count": 5,
+    "minValue": 1,
+    "maxValue": 9,
+    "distinct": true,
+    "shape": "balanced"
+  }
+}

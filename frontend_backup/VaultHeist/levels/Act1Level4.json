@@ -1,0 +1,17 @@
+{
+  "levelId": "1.4",
+  "levelName": "Where Escape Routes Meet",
+  "optimalSteps": 5,
+  "totalNodes": 7,
+  "seed": 20,
+  "roomA": 0,
+  "roomB": 0,
+  "generator": {
+    "type": "act1_tree",
+    "count": 7,
+    "minValue": 1,
+    "maxValue": 9,
+    "distinct": true,
+    "shape": "random"
+  }
+}

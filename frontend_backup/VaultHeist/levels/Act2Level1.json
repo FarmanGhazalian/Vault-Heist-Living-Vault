@@ -1,0 +1,13 @@
+{
+  "levelId": "2.1",
+  "levelName": "Search Heist",
+  "optimalSteps": 4,
+  "seed": 40,
+  "generator": {
+    "type": "act2_bst",
+    "count": 8,
+    "minValue": 10,
+    "maxValue": 90,
+    "hasTarget": true
+  }
+}

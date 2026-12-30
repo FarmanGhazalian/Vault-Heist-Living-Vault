@@ -1,0 +1,13 @@
+{
+  "levelId": "2.2",
+  "levelName": "Stash Loot",
+  "optimalSteps": 10,
+  "seed": 42,
+  "generator": {
+    "type": "act2_bst",
+    "initialCount": 5,
+    "insertCount": 3,
+    "minValue": 10,
+    "maxValue": 90
+  }
+}
