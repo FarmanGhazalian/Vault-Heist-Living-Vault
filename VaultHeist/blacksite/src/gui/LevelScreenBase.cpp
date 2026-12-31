@@ -1063,7 +1063,7 @@ void LevelScreenBase::draw(sf::RenderTarget& target)
     if(m_isReplaying) image="ui/replay";
     else if(m_hintBtn.hovered) image="ui/hint";
     else if(m_currentAlarm>0 && m_currentAlarm*4>=m_alarmCap*3) image=sector<=2?"characters/guard":"characters/drone";
-    theme.scene(target,image,115);
+    theme.scene(target,image,150);
     // 1. Top HUD Header Bar
     sf::RectangleShape hudBar(sf::Vector2f(w, 55.0f));
     hudBar.setFillColor(sf::Color(13, 15, 16, 240));

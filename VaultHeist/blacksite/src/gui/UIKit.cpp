@@ -681,15 +681,14 @@ void LevelResultModal::updateLayout(const sf::Vector2f& windowSize)
 {
 	if (won)
     {
-        float unit = std::min(windowSize.x / 1440.f, windowSize.y / 880.f);
-        float x = windowSize.x * .065f;
+        float x = windowSize.x*.5f - (onNext ? 216.f : 137.f);
         auto place = [&](Button& button, float width) {
-            button.bounds = {{x, windowSize.y * .815f}, {width * unit, 58 * unit}};
-            x += (width + 12) * unit;
+            button.bounds = {{x,windowSize.y*.5f+114.f},{width,44.f}};
+            x += width+12.f;
         };
-        if (onNext) place(btnNext, 196);
-        place(btnRetry, 122);
-        place(btnBack, 158);
+        if(onNext) place(btnNext,146);
+        place(btnRetry,116);
+        place(btnBack,146);
         return;
     }
     float mw = std::min(500.0f, windowSize.x * 0.9f);
@@ -866,46 +865,45 @@ void LevelResultModal::draw(sf::RenderTarget& target, const Theme& theme, const 
 	// Dim backdrop
     if (won)
     {
-        theme.scene(target, "ui/win", 0, 138);
-        float u = std::min(windowSize.x / 1440.f, windowSize.y / 880.f);
-        float x = windowSize.x * .065f;
-        float top = windowSize.y * .44f - 308*u;
-        auto label = [&](const sf::Font& font, std::string value, float size,
-                         float dx, float dy, sf::Color ink) {
-            sf::Text text(font, value, unsigned(size*u));
-            auto box = text.getLocalBounds();
-            float scale = std::min(1.f, 573*u/std::max(1.f,box.size.x));
-            text.setScale({scale,scale});
-            text.setOrigin(box.position);
-            text.setPosition({x+dx*u,top+dy*u});
-            text.setFillColor(ink);
-            target.draw(text);
+        theme.scene(target,"ui/win",64);
+        const auto center = windowSize*.5f;
+        const sf::Color gold(255,214,72), ivory(250,248,239);
+        sf::RectangleShape panel({520,392});
+        panel.setOrigin({260,196});
+        panel.setPosition(center);
+        panel.setFillColor(sf::Color(12,16,20,246));
+        panel.setOutlineColor(sf::Color(220,170,45));
+        panel.setOutlineThickness(1);
+        target.draw(panel);
+        auto text = [&](const sf::Font& font, std::string value, unsigned size,
+                        float x, float y, sf::Color color) {
+            sf::Text line(font,value,size);
+            auto bounds=line.getLocalBounds();
+            line.setOrigin(bounds.position+bounds.size*.5f);
+            line.setPosition(center+sf::Vector2f(x,y));
+            float scale=std::min(1.f,460.f/std::max(1.f,bounds.size.x));
+            line.setScale({scale,scale});
+            line.setFillColor(color);
+            target.draw(line);
         };
-        const sf::Color ivory(249,244,228), gold(255,192,84);
-        label(theme.fontMono,"BLACKSITE   /   EXTRACTION",18,0,0,Theme::CrimsonAlarm);
-        label(theme.display,"MISSION",105,0,59,ivory);
-        label(theme.display,"ACCOMPLISHED",105,0,155,ivory);
-        for (int i=0; i<3; ++i)
-        {
+        for(int i=0;i<3;++i){
             sf::VertexArray star(sf::PrimitiveType::TriangleFan,12);
-            for (int j=0; j<12; ++j)
-            {
-                float angle = (j-1)*.62831853f-1.57079633f;
-                float r = j==0 ? 0.f : (j%2 ? 23.f : 10.f);
-                star[j].position = {x+(23+55*i+r*std::cos(angle))*u,
-                                    top+(305+r*std::sin(angle))*u};
-                star[j].color = i<stars ? gold : sf::Color(93,102,110);
+            for(int j=0;j<12;++j){
+                float angle=(j-1)*.62831853f-1.57079633f;
+                float r=j==0?0.f:(j%2?19.f:9.f);
+                star[j].position=center+sf::Vector2f((i-1)*48.f+r*std::cos(angle),-145+r*std::sin(angle));
+                star[j].color=i<stars?gold:sf::Color(77,84,89);
             }
             target.draw(star);
         }
-        label(theme.fontMono,"TOTAL SCORE",18,0,382,Theme::TextMuted);
-        label(theme.display,std::to_string(finalScore),82,0,418,ivory);
-        label(theme.fontMono,"STEPS",18,235,382,Theme::TextMuted);
-        label(theme.fontUI,std::to_string(steps)+" / "+std::to_string(optimalSteps),34,235,442,ivory);
-        label(theme.fontMono,"PENALTY",18,404,382,Theme::TextMuted);
-        label(theme.fontUI,std::to_string(penalties),34,404,442,ivory);
-        if (!leaderboardText.empty())
-            label(theme.fontMono,leaderboardText,18,0,534,gold);
+        text(theme.display,title,38,0,-86,ivory);
+        text(theme.fontUI,"STEPS / OPTIMAL",14,-150,-15,Theme::TextMuted);
+        text(theme.fontUI,"SCORE",14,0,-15,Theme::TextMuted);
+        text(theme.fontUI,"PENALTY",14,150,-15,Theme::TextMuted);
+        text(theme.fontMono,std::to_string(steps)+" / "+std::to_string(optimalSteps),23,-150,26,ivory);
+        text(theme.display,std::to_string(finalScore),40,0,26,gold);
+        text(theme.fontMono,std::to_string(penalties),23,150,26,ivory);
+        text(theme.fontUI,leaderboardText.empty()?message:leaderboardText,16,0,79,Theme::TextMuted);
         if (onNext) btnNext.draw(target,theme);
         btnRetry.draw(target,theme);
         btnBack.draw(target,theme);

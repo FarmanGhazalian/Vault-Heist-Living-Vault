@@ -296,24 +296,16 @@ void TreeRenderer::drawEdges(sf::RenderTarget& target, const Theme& theme, TreeN
 
         sf::Vector2f perp(-unitDir.y, unitDir.x);
 
-        sf::Color edgeCol = isTarget ? Theme::AccentYellow : sf::Color(226, 218, 200, 140);
-        sf::Color glowCol = isTarget ? sf::Color(246, 186, 99, 40) : sf::Color(226, 218, 200, 35);
-
-        sf::Vertex glowQuad[4] = {
-            sf::Vertex(p1 - perp * 3.5f, glowCol),
-            sf::Vertex(p2 - perp * 3.5f, glowCol),
-            sf::Vertex(p2 + perp * 3.5f, glowCol),
-            sf::Vertex(p1 + perp * 3.5f, glowCol)
+        auto stroke = [&](float radius, sf::Color color) {
+            auto offset = perp * radius;
+            sf::Vertex line[] = {
+                {p1-offset,color}, {p2-offset,color},
+                {p1+offset,color}, {p2+offset,color}
+            };
+            target.draw(line,4,sf::PrimitiveType::TriangleStrip);
         };
-        target.draw(glowQuad, 4, sf::PrimitiveType::TriangleStrip);
-
-        sf::Vertex coreLine[4] = {
-            sf::Vertex(p1 - perp * 1.0f, edgeCol),
-            sf::Vertex(p2 - perp * 1.0f, edgeCol),
-            sf::Vertex(p2 + perp * 1.0f, edgeCol),
-            sf::Vertex(p1 + perp * 1.0f, edgeCol)
-        };
-        target.draw(coreLine, 4, sf::PrimitiveType::TriangleStrip);
+        stroke(4.f, sf::Color(4,10,18));
+        stroke(1.9f, isTarget ? Theme::AccentYellow : sf::Color(213,236,255));
     };
 
     if (node->left)
@@ -351,7 +343,7 @@ void TreeRenderer::drawSingleNode(sf::RenderTarget& target, const Theme& theme, 
     sf::Color ringColor = Theme::BorderCyan;
     if (node->state == TreeNode::LOCKED)
     {
-        ringColor = sf::Color(80, 95, 120);
+        ringColor = sf::Color(174, 210, 239);
     }
     else if (node->state == TreeNode::TARGET)
     {
@@ -372,22 +364,20 @@ void TreeRenderer::drawSingleNode(sf::RenderTarget& target, const Theme& theme, 
     float r = m_nodeRadius;
     if (isHovered) r += 2.0f;
 
-    sf::RectangleShape plate({2*r,1.66f*r});
-    plate.setOrigin({r,.83f*r});
-    plate.setPosition(node->position);
-    plate.setFillColor(isHovered?sf::Color(85,46,40):sf::Color(28,31,32));
-    plate.setOutlineColor(ringColor);
-    plate.setOutlineThickness(isHovered?3.f:1.6f);
-    target.draw(plate);
-    for(int side:{-1,1}){
-        sf::RectangleShape bolt({3,3});
-        bolt.setFillColor(ringColor);
-        bolt.setPosition(node->position+sf::Vector2f(side*r*.77f-1,-r*.62f));
-        target.draw(bolt);
-    }
-    std::string valStr = std::to_string(node->val);
-    sf::Text valText(theme.fontMono, valStr, static_cast<unsigned int>(r * 0.72f));
-    valText.setFillColor(isHovered ? sf::Color::White : Theme::TextPrimary);
+    const sf::Color ink(6,16,29);
+    if (ringColor == Theme::BorderCyan) ringColor = sf::Color(206,236,255);
+    if (isHovered && !isSelected) ringColor = sf::Color(255,219,117);
+    sf::CircleShape disc(r,64);
+    disc.setOrigin({r,r});
+    disc.setPosition(node->position);
+    disc.setFillColor(ringColor);
+    disc.setOutlineColor(ink);
+    disc.setOutlineThickness(3.f);
+    target.draw(disc);
+    sf::Text valText(theme.fontUI,std::to_string(node->val),unsigned(r*1.02f));
+    valText.setFillColor(ringColor.r*3+ringColor.g*6+ringColor.b < 1250 ? sf::Color::White : ink);
+    while (valText.getLocalBounds().size.x > r*1.65f && valText.getCharacterSize()>8)
+        valText.setCharacterSize(valText.getCharacterSize()-1);
     sf::FloatRect bounds = valText.getLocalBounds();
     valText.setOrigin(sf::Vector2f(bounds.position.x + bounds.size.x * 0.5f,
                                  bounds.position.y + bounds.size.y * 0.5f));
@@ -397,16 +387,16 @@ void TreeRenderer::drawSingleNode(sf::RenderTarget& target, const Theme& theme, 
     // 4. Height / Size badge
     if (node->height > 1)
     {
-        sf::Vector2f badgePos = node->position + sf::Vector2f(r * 0.65f, -r * 0.65f);
-        sf::CircleShape badge(7.0f);
-        badge.setOrigin(sf::Vector2f(7.0f, 7.0f));
+        sf::Vector2f badgePos = node->position + sf::Vector2f(r * 0.76f, -r * 0.76f);
+        sf::CircleShape badge(10.f);
+        badge.setOrigin(sf::Vector2f(10.f, 10.f));
         badge.setPosition(badgePos);
         badge.setFillColor(sf::Color(13, 15, 16, 220));
         badge.setOutlineThickness(1.0f);
         badge.setOutlineColor(Theme::BorderCyan);
         target.draw(badge);
 
-        sf::Text hText(theme.fontMono, std::to_string(node->height), 9);
+        sf::Text hText(theme.fontMono, std::to_string(node->height), 13);
         hText.setFillColor(Theme::TextMuted);
         sf::FloatRect hBounds = hText.getLocalBounds();
         hText.setOrigin(sf::Vector2f(hBounds.position.x + hBounds.size.x * 0.5f,
